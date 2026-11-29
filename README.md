@@ -8,7 +8,24 @@ Live, in-browser view of what [Claude Code](https://code.claude.com) is doing: t
 
 *Visor en vivo, en el navegador, de lo que hace Claude Code: el agente principal, los subagentes que lanza y cada herramienta que usan. (Español abajo.)*
 
-## How it works
+## VS Code extension (recommended)
+
+The extension opens the viewer in an editor tab and **listens to your existing Claude Code sessions**: the Claude Code chat in VS Code or `claude` in a terminal. There is no separate chat and nothing extra to run.
+
+- Open it from the **Agentes** button in the status bar, or run *Claude Agent Viewer: Abrir visor de agentes* from the Command Palette.
+- By default it follows the most recently active session of the open workspace and shows the current turn: from your last prompt onward.
+- **Sesión…** picks another session, or goes back to following the latest one.
+- Each agent shows its last 6 tool calls in the graph; the tree view lists them all.
+
+Install from a release `.vsix`: `code --install-extension claude-agent-viewer-<version>.vsix`, or build one with `npx @vscode/vsce package`.
+
+### Where the data comes from
+
+Claude Code writes each session to `~/.claude/projects/<project>/<session>.jsonl` and each subagent to `<session>/subagents/agent-<id>.jsonl`. The subagent's `agent-<id>.meta.json` holds `toolUseId`, which is the id of the `Agent` tool call that launched it. `watcher.js` tails those files and turns them into the same events the page already understands. It only reads them and never writes. These files are an internal Claude Code format, so a Claude Code update may require changes here.
+
+## Standalone mode (browser + prompt)
+
+### How it works
 
 1. `server.py` runs `claude -p "<prompt>" --output-format stream-json --verbose` and forwards each JSON event to the browser over Server-Sent Events.
 2. `index.html` builds the tree with one rule:
@@ -18,7 +35,7 @@ Live, in-browser view of what [Claude Code](https://code.claude.com) is doing: t
 
 No dependencies: Python standard library (3.8+) and plain HTML/JS.
 
-## Usage
+### Usage
 
 ```bash
 python3 server.py --cwd /path/to/your/project
@@ -43,6 +60,8 @@ Each run uses your Claude Code account and costs real tokens. The server listens
 ---
 
 ## Español
+
+**Extensión de VS Code (recomendada):** abre el visor en una pestaña y escucha tus sesiones de Claude Code (el chat de VS Code o la terminal) leyendo `~/.claude/projects`. Ábrela desde el botón **Agentes** de la barra de estado.
 
 **Vistas:** grafo animado (agentes como hexágonos, herramientas como tarjetas, partículas en las conexiones) o árbol. Puedes repetir la última ejecución como video, guardarla en `.jsonl` y abrirla después.
 

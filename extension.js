@@ -1,0 +1,115 @@
+'use strict';
+const vscode = require('vscode');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { SessionWatcher, projectDirFor, listSessions, describeSession } = require('./watcher');
+
+let panel = null;     // la pestaña del visor
+let watcher = null;   // sesión que se está escuchando
+let pinned = false;   // true si el usuario eligió una sesión a mano (no seguir la más reciente)
+let followTimer = null;
+
+function activate(context) {
+  context.subscriptions.push(
+    vscode.commands.registerCommand('claudeAgentViewer.open', () => open(context)),
+    vscode.commands.registerCommand('claudeAgentViewer.pickSession', () => pickSession(context)),
+  );
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  item.text = '$(type-hierarchy) Agentes';
+  item.tooltip = 'Abrir Claude Agent Viewer';
+  item.command = 'claudeAgentViewer.open';
+  item.show();
+  context.subscriptions.push(item, { dispose: stopWatching });
+}
+
+function deactivate() { stopWatching(); }
+
+const workspaceFolder = () => (vscode.workspace.workspaceFolders || [])[0]?.uri.fsPath;
+const projectDir = () => projectDirFor(workspaceFolder());   // null → todas las carpetas de proyectos
+
+function open(context) {
+  if (panel) { panel.reveal(vscode.ViewColumn.Beside); return; }
+  panel = vscode.window.createWebviewPanel('claudeAgentViewer', 'Agentes', vscode.ViewColumn.Beside,
+    { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  panel.iconPath = new vscode.ThemeIcon('type-hierarchy');
+  panel.webview.html = html(context, panel.webview);
+  panel.onDidDispose(() => { panel = null; stopWatching(); }, null, context.subscriptions);
+  panel.webview.onDidReceiveMessage(m => onMessage(context, m), null, context.subscriptions);
+}
+
+function html(context, webview) {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  const csp = `default-src 'none'; style-src 'unsafe-inline' ${webview.cspSource}; `
+            + `script-src 'nonce-${nonce}'; img-src data: blob:;`;
+  return fs.readFileSync(path.join(context.extensionPath, 'index.html'), 'utf8')
+    .replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${csp}">`)
+    .replace('<script>', `<script nonce="${nonce}">`);
+}
+
+async function onMessage(context, m) {
+  if (m.cmd === 'ready') {
+    const latest = listSessions(projectDir())[0];
+    if (latest) watch(latest.file); else post({ type: 'status', text: 'No encontré sesiones de Claude Code para este proyecto.' });
+    startFollowing();
+  }
+  if (m.cmd === 'pick') pickSession(context);
+  if (m.cmd === 'save') {
+    const uri = await vscode.window.showSaveDialog({
+      defaultUri: vscode.Uri.file(path.join(workspaceFolder() || require('os').homedir(), m.name)),
+      filters: { 'Ejecución de Claude': ['jsonl'] },
+    });
+    if (uri) fs.writeFileSync(uri.fsPath, m.content);
+  }
+  if (m.cmd === 'open') {
+    const [uri] = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { 'Ejecución de Claude': ['jsonl', 'json', 'txt'] } }) || [];
+    if (uri) post({ type: 'loadFile', name: path.basename(uri.fsPath), text: fs.readFileSync(uri.fsPath, 'utf8') });
+  }
+}
+
+function post(msg) { if (panel) panel.webview.postMessage(msg); }
+
+function watch(file) {
+  stopWatching(false);
+  const { title } = describeSession(file);
+  post({ type: 'session', file, title: title || path.basename(file, '.jsonl').slice(0, 8), pinned });
+  watcher = new SessionWatcher(file, (events, initial) => post({ type: 'batch', events, initial }));
+}
+
+function stopWatching(all = true) {
+  if (watcher) { watcher.dispose(); watcher = null; }
+  if (all && followTimer) { clearInterval(followTimer); followTimer = null; }
+}
+
+// Si no hay sesión fijada, salta a la sesión que se modificó más recientemente
+function startFollowing() {
+  if (followTimer) return;
+  followTimer = setInterval(() => {
+    if (pinned || !panel) return;
+    const latest = listSessions(projectDir())[0];
+    if (!latest || (watcher && latest.file === watcher.file)) return;
+    let cur = 0; try { cur = watcher ? fs.statSync(watcher.file).mtimeMs : 0; } catch (_) { /* borrada */ }
+    if (latest.mtime > cur + 2000) watch(latest.file);
+  }, 2000);
+}
+
+async function pickSession(context) {
+  const sessions = listSessions(projectDir()).slice(0, 30);
+  const items = [{ label: '$(sync) Seguir siempre la sesión más reciente', file: null }].concat(sessions.map(s => {
+    const d = describeSession(s.file);
+    return {
+      label: d.title || (d.prompt || '').slice(0, 60) || path.basename(s.file),
+      description: new Date(s.mtime).toLocaleString(),
+      detail: d.prompt ? d.prompt.replace(/\s+/g, ' ').slice(0, 120) : undefined,
+      file: s.file,
+    };
+  }));
+  const pick = await vscode.window.showQuickPick(items, { placeHolder: 'Sesión de Claude Code a visualizar', matchOnDetail: true });
+  if (!pick) return;
+  if (!panel) open(context);
+  pinned = !!pick.file;
+  const target = pick.file || (listSessions(projectDir())[0] || {}).file;
+  if (target) watch(target);
+}
+
+module.exports = { activate, deactivate };

@@ -45,6 +45,8 @@
   #run.stop { background: var(--err); }
 
   /* ---------- vistas ---------- */
+  body.vs #bar { display: none; }
+  body:not(.vs) .vsonly { display: none; }
   #graph { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   #graph.drag { cursor: grabbing; }
   #tree { position: fixed; inset: 0; overflow: auto; padding: 70px 16px 120px; display: none; }
@@ -98,6 +100,7 @@
   <div id="stats"></div>
   <div class="grow"></div>
   <div class="btns">
+    <button class="btn vsonly" id="session" title="Elegir otra sesión de Claude Code">Sesión…</button>
     <button class="btn on" id="vGraph">Grafo</button>
     <button class="btn" id="vTree">Árbol</button>
     <button class="btn" id="fit" title="Volver a encuadrar todo">Centrar</button>
@@ -132,13 +135,17 @@ let S;                 // estado del grafo
 let rec = null;        // grabación de la ejecución actual {prompt, events:[{t, ev}]}
 let es = null;         // EventSource en vivo
 let replayTimer = null;
+const VS = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;  // dentro de VS Code
+let evNow = Date.now();   // hora del evento que se está procesando (real si viene del transcript)
+let pending = [];         // eventos en vivo que llegan mientras se repite una ejecución
 
-function resetState(prompt) {
+function resetState(prompt, t0) {
   S = {
     nodes: new Map(), particles: [], seenMsg: new Set(),
     agents: 0, tools: 0, cost: null, turns: null, outTok: 0,
-    t0: performance.now(), tEnd: null, running: true, prompt,
+    t0: t0 || Date.now(), tEnd: null, last: t0 || Date.now(), running: true, prompt, metas: new Map(),
   };
+  evNow = t0 || Date.now();
   addNode('root', 'agent', null, { label: 'principal', summary: prompt || 'sesión', prompt });
   S.nodes.get('root').born -= 1000;  // sin animación de aparición
   follow = true;
@@ -159,6 +166,21 @@ function summarize(input) {
 }
 
 function handle(ev) {
+  evNow = ev._ts || Date.now();
+  // en VS Code se ve solo el turno actual: lo que cuelga de agentes de turnos anteriores se ignora
+  if (VS && ev.parent_tool_use_id && !S.nodes.has(ev.parent_tool_use_id)) return;
+  if (ev.type !== 'viewer_agent_meta' && ev.type !== 'viewer_title') {
+    S.last = Math.max(S.last, evNow);
+    const owner = S.nodes.get(ev.parent_tool_use_id || 'root'); if (owner) owner.lastTs = evNow;
+  }
+  if (ev.type === 'viewer_prompt') {
+    const root = S.nodes.get('root'); root.prompt = root.summary = ev.prompt; say(root, ev.prompt);
+  }
+  if (ev.type === 'viewer_title') { S.title = ev.title; $('#session').textContent = ev.title + ' ▾'; }
+  if (ev.type === 'viewer_agent_meta') {
+    S.metas.set(ev.id, ev);
+    const n = S.nodes.get(ev.id); if (n) applyMeta(n, ev);
+  }
   const agentId = ev.parent_tool_use_id || 'root';
   const agent = S.nodes.get(agentId) || S.nodes.get('root');
   const msg = ev.message || {};
@@ -187,7 +209,7 @@ function handle(ev) {
           prompt: isAgent && b.input ? b.input.prompt : null,
         });
         agent.toolCount++;
-        isAgent ? S.agents++ : S.tools++;
+        isAgent ? S.agents++ : (S.tools++, (agent.toolIds = agent.toolIds || []).push(b.id), trimTools(agent));
       }
     }
   }
@@ -199,13 +221,13 @@ function handle(ev) {
   if (ev.type === 'result') {
     S.cost = ev.total_cost_usd; S.turns = ev.num_turns;
     const root = S.nodes.get('root');
-    root.result = ev.result || ''; root.status = ev.is_error ? 'error' : 'done'; root.end = performance.now();
-    S.running = false; S.tEnd = performance.now();
+    root.result = ev.result || ''; root.status = ev.is_error ? 'error' : 'done'; root.end = evNow;
+    S.running = false; S.tEnd = evNow;
     if (ev.result) openPanel(root);
   }
 
   if (ev.type === 'viewer_log' || ev.type === 'viewer_error') say(S.nodes.get('root'), ev.text || ev.error);
-  if (ev.type === 'viewer_done') { S.running = false; if (!S.tEnd) S.tEnd = performance.now(); }
+  if (ev.type === 'viewer_done') { S.running = false; if (!S.tEnd) S.tEnd = evNow; }
 
   treeHandle(ev);
   renderStats();
@@ -213,11 +235,28 @@ function handle(ev) {
 
 function finish(id, isError, content) {
   const n = S.nodes.get(id); if (!n) return;
-  n.status = isError ? 'error' : 'done'; n.end = performance.now();
   n.result = Array.isArray(content) ? content.map(c => c.text || '').join('\n') : String(content != null ? content : '');
+  if (n.background && !isError) return;  // subagente en segundo plano: termina cuando su meta lo diga
+  n.status = isError ? 'error' : 'done'; n.end = evNow;
   // partícula de vuelta: el resultado regresa al agente que la pidió
   S.particles.push({ from: n.id, to: n.parent, t: 0, speed: 1.4, color: isError ? COL.err : COL.ok, size: 4 });
+  if (n.kind === 'tool') { const a = S.nodes.get(n.parent); if (a) trimTools(a); }
   if (openNode === n) openPanel(n);
+}
+
+// Solo las últimas MAX_TOOLS herramientas de cada agente (más las que siguen corriendo) quedan en el grafo
+const MAX_TOOLS = 6;
+function trimTools(agent) {
+  const ids = agent.toolIds || [];
+  ids.forEach((id, i) => {
+    const t = S.nodes.get(id);
+    if (t) t.hidden = i < ids.length - MAX_TOOLS && t.status !== 'run';
+  });
+}
+
+function applyMeta(n, m) {
+  if (m.agentType) n.label = m.agentType;
+  if (m.background) { n.background = true; n.status = m.finished ? 'done' : 'run'; n.end = m.finished ? (n.lastTs || n.end || evNow) : null; }
 }
 
 function say(agent, text, thinking) {
@@ -241,7 +280,7 @@ function addNode(id, kind, parentId, props) {
   }
   const n = Object.assign({
     id, kind, parent: parentId, x, y, vx: 0, vy: 0, status: 'run',
-    born: performance.now(), start: performance.now(), end: null,
+    born: performance.now(), start: evNow, end: null,
     ctx: 0, toolCount: 0, texts: [], bubble: null, bubbleT: 0, emit: 0,
   }, props);
   if (kind === 'tool') {
@@ -255,6 +294,7 @@ function addNode(id, kind, parentId, props) {
     n.box = [-80, -n.r - 14, 160, n.r * 2 + 74];
   }
   S.nodes.set(id, n);
+  if (S.metas && S.metas.has(id)) applyMeta(n, S.metas.get(id));
   return n;
 }
 
@@ -265,8 +305,9 @@ function fit(str, maxW) {
   return str.slice(0, lo) + '…';
 }
 
+const visible = () => [...S.nodes.values()].filter(n => !n.hidden);
 function physics() {
-  const arr = [...S.nodes.values()];
+  const arr = visible();
   for (const n of arr) { n.fx = 0; n.fy = 0; }
   // resortes hijo ↔ padre
   for (const n of arr) {
@@ -314,7 +355,7 @@ const toWorld = (sx, sy) => [(sx - W / 2) / cam.s + cam.x, (sy - H / 2) / cam.s 
 function autoFit() {
   if (!follow || !S) return;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const n of S.nodes.values()) {
+  for (const n of visible()) {
     x0 = Math.min(x0, n.x + n.box[0]); y0 = Math.min(y0, n.y + n.box[1] - 50);
     x1 = Math.max(x1, n.x + n.box[0] + n.box[2]); y1 = Math.max(y1, n.y + n.box[1] + n.box[3]);
   }
@@ -363,7 +404,7 @@ function draw(now) {
   if (!S) return;
 
   g.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (W / 2 - cam.x * cam.s), dpr * (H / 2 - cam.y * cam.s));
-  const nodes = [...S.nodes.values()];
+  const nodes = visible();
 
   // conexiones
   for (const n of nodes) {
@@ -389,7 +430,7 @@ function draw(now) {
   // partículas
   g.save(); g.globalCompositeOperation = 'lighter';
   S.particles = S.particles.filter(pt => {
-    const a = S.nodes.get(pt.from), b = S.nodes.get(pt.to); if (!a || !b) return false;
+    const a = S.nodes.get(pt.from), b = S.nodes.get(pt.to); if (!a || !b || a.hidden || b.hidden) return false;
     pt.t += .012 * pt.speed; if (pt.t >= 1) return false;
     const [x, y] = bez(curve(a, b), pt.t);
     const gr = g.createRadialGradient(x, y, 0, x, y, pt.size * 4);
@@ -486,7 +527,7 @@ function drawAgent(g, n, now) {
   const bw = 100, frac = Math.min(1, n.ctx / 1e6);
   g.globalAlpha = 1; g.fillStyle = '#18213b'; g.fillRect(-bw / 2, r + 48, bw, 4);
   g.fillStyle = col; g.fillRect(-bw / 2, r + 48, Math.max(frac * bw, n.ctx ? 2 : 0), 4);
-  const secs = ((n.end || performance.now()) - n.start) / 1000;
+  const secs = ((n.end || Date.now()) - n.start) / 1000;
   g.font = `10px ${MONO}`; g.fillStyle = COL.muted;
   g.fillText(`${fmtK(n.ctx)} ctx · ${n.toolCount} tools · ${secs.toFixed(1)}s`, 0, r + 57);
   g.restore();
@@ -509,11 +550,18 @@ function drawBubble(g, n, now) {
 
 const fmtK = v => v >= 1000 ? (v / 1000).toFixed(v >= 1e5 ? 0 : 1) + 'k' : String(v || 0);
 
+let statTick = 0;
 function loop() {
   const now = performance.now();  // mismo reloj que n.born
   if (S) { for (let i = 0; i < 4; i++) physics(); autoFit(); }
+  if (VS && S && !replayTimer) {
+    const root = S.nodes.get('root'), active = Date.now() - S.last < 30000;
+    if (root.status !== 'error') { root.status = active ? 'run' : 'done'; root.end = active ? null : S.last; }
+    const tEnd = active ? null : S.last;
+    if (S.running !== active || S.tEnd !== tEnd) { S.running = active; S.tEnd = tEnd; renderStats(); }
+  }
   draw(now);
-  if (S && S.running) renderStats();
+  if (S && (S.running || VS) && (statTick = (statTick + 1) % 15) === 0) renderStats();
   requestAnimationFrame(loop);
 }
 
@@ -525,7 +573,7 @@ let hover = null, openNode = null, drag = null;
 function hit(sx, sy) {
   if (!S) return null;
   const [x, y] = toWorld(sx, sy);
-  const all = [...S.nodes.values()];
+  const all = visible();
   const list = all.filter(n => n.kind === 'agent').concat(all.filter(n => n.kind === 'tool'));  // agentes encima
   for (const n of list) {
     if (n.kind === 'agent' ? Math.hypot(x - n.x, y - n.y) < n.r + 6
@@ -563,7 +611,7 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 function openPanel(n) {
   openNode = n;
   const b = $('#pbody'); b.replaceChildren();
-  const secs = (((n.end || performance.now()) - n.start) / 1000).toFixed(1);
+  const secs = (((n.end || Date.now()) - n.start) / 1000).toFixed(1);
   const st = { run: 'en curso', done: 'terminado', error: 'error' }[n.status];
   b.append(el('h2', null, n.kind === 'tool' ? n.name : n.label));
   b.append(el('div', 'sub', `${st} · ${secs}s` + (n.kind === 'agent' ? ` · ${fmtK(n.ctx)} tokens de contexto · ${n.toolCount} herramientas` : '')
@@ -631,7 +679,7 @@ function treeHandle(ev) {
 // ======================================================================
 function renderStats() {
   if (!S) return;
-  const secs = (((S.tEnd || performance.now()) - S.t0) / 1000).toFixed(1);
+  const secs = (((S.tEnd || Date.now()) - S.t0) / 1000).toFixed(1);
   const parts = [
     `<span><b>${S.agents}</b> subagentes</span>`,
     `<span><b>${S.tools}</b> herramientas</span>`,
@@ -681,11 +729,11 @@ $('#prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.meta
 
 function replay() {
   if (!rec || !rec.events.length) return;
-  stopAll(); resetState(rec.prompt); setRunning(true);
+  stopAll(); resetState(rec.prompt, rec.events[0].ev._ts); setRunning(true);
   const speed = +$('#speed').value; let i = 0;
   const step = () => {
     const cur = rec.events[i]; handle(cur.ev); i++;
-    if (i >= rec.events.length) { replayTimer = null; S.running = false; setRunning(false); return; }
+    if (i >= rec.events.length) { replayTimer = null; S.running = false; setRunning(false); flushPending(); return; }
     replayTimer = setTimeout(step, Math.min(4000, (rec.events[i].t - cur.t) / speed));
   };
   replayTimer = setTimeout(step, 400);
@@ -695,14 +743,19 @@ $('#replay').onclick = replay;
 $('#save').onclick = () => {
   const lines = [JSON.stringify({ type: 'viewer_meta', prompt: rec.prompt })]
     .concat(rec.events.map(r => JSON.stringify(Object.assign({ _t: Math.round(r.t) }, r.ev))));
+  const name = 'claude-run-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.jsonl';
+  if (VS) return VS.postMessage({ cmd: 'save', name, content: lines.join('\n') });
   const a = el('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'application/x-ndjson' }));
-  a.download = 'claude-run-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.jsonl'; a.click();
+  a.download = name; a.click();
 };
-$('#open').onclick = () => $('#file').click();
+$('#open').onclick = () => VS ? VS.postMessage({ cmd: 'open' }) : $('#file').click();
 $('#file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  const lines = (await f.text()).split('\n').filter(l => l.trim());
-  let prompt = f.name; const events = [];
+  loadText(await f.text(), f.name); e.target.value = '';
+};
+function loadText(text, name) {
+  const lines = text.split('\n').filter(l => l.trim());
+  let prompt = name; const events = [];
   lines.forEach((l, i) => {
     try {
       const ev = JSON.parse(l);
@@ -710,9 +763,45 @@ $('#file').onchange = async e => {
       events.push({ t: ev._t != null ? ev._t : i * 250, ev });
     } catch (_) { /* línea no JSON */ }
   });
-  rec = { prompt, events }; e.target.value = '';
+  if (!events.length) return;
+  rec = { prompt, events, t0: events[0].t };
   replay();
-};
+}
+
+// ======================================================================
+// Modo VS Code: los eventos llegan desde la extensión (sesiones de ~/.claude/projects)
+// ======================================================================
+function ingest(ev) {
+  if (replayTimer) { pending.push(ev); return; }
+  const ts = ev._ts || Date.now();
+  if (ev.type === 'viewer_prompt' || !S) {
+    resetState(ev.prompt || 'sesión', ts);
+    rec = { prompt: ev.prompt || 'sesión', events: [], t0: ts };
+  }
+  rec.events.push({ t: ts - rec.t0, ev });
+  handle(ev);
+  $('#replay').disabled = $('#save').disabled = false;
+}
+function flushPending() { const p = pending; pending = []; p.forEach(ingest); }
+
+if (VS) {
+  document.body.classList.add('vs');
+  $('#hint').innerHTML = 'Escuchando tus sesiones de Claude Code…<br>Escribe algo en el chat de Claude y aquí aparecerán el agente, sus subagentes y sus herramientas.';
+  $('#session').onclick = () => VS.postMessage({ cmd: 'pick' });
+  window.addEventListener('message', e => {
+    const m = e.data;
+    if (m.type === 'session') {
+      if (replayTimer) stopAll();
+      S = null; rec = null; pending = []; closePanel();
+      $('#session').textContent = (m.title || 'Sesión') + (m.pinned ? ' 📌' : '') + ' ▾';
+      $('#hint').style.display = ''; $('#stats').textContent = '';
+    }
+    if (m.type === 'batch') m.events.forEach(ingest);
+    if (m.type === 'loadFile') loadText(m.text, m.name);
+    if (m.type === 'status') { $('#hint').textContent = m.text; $('#hint').style.display = ''; }
+  });
+  VS.postMessage({ cmd: 'ready' });
+}
 
 // ======================================================================
 // Vistas y arranque

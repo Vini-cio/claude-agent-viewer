@@ -1,0 +1,20 @@
+{
+  "name": "claude-agent-viewer",
+  "displayName": "Claude Agent Viewer",
+  "description": "Live animated graph of Claude Code agents, subagents and tool calls, read from your Claude Code sessions.",
+  "version": "0.2.0",
+  "publisher": "vini-cio",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/Vini-cio/claude-agent-viewer" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Visualization", "Other"],
+  "keywords": ["claude", "claude code", "agents", "subagents", "visualization"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "claudeAgentViewer.open", "title": "Abrir visor de agentes", "category": "Claude Agent Viewer", "icon": "$(type-hierarchy)" },
+      { "command": "claudeAgentViewer.pickSession", "title": "Elegir sesión", "category": "Claude Agent Viewer" }
+    ]
+  }
+}
