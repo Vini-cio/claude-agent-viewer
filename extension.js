@@ -54,6 +54,13 @@ async function onMessage(context, m) {
     startFollowing();
   }
   if (m.cmd === 'pick') pickSession(context);
+  if (m.cmd === 'openFile' && m.path) {
+    try {
+      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(m.path));
+      const line = Math.max(0, (m.line || 1) - 1), pos = new vscode.Position(line, 0);
+      await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: true, selection: new vscode.Range(pos, pos) });
+    } catch (err) { vscode.window.showWarningMessage('No pude abrir ' + m.path + ': ' + err.message); }
+  }
   if (m.cmd === 'save') {
     const uri = await vscode.window.showSaveDialog({
       defaultUri: vscode.Uri.file(path.join(workspaceFolder() || require('os').homedir(), m.name)),

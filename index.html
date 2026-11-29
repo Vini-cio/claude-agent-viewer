@@ -87,6 +87,10 @@
   .tchildren.collapsed, .tdetail.collapsed { display: none; }
   .tdetail { margin: 4px 0 4px 6px; }
   .final { border-color: var(--ok); }
+  .file { font-size: 12px; color: var(--muted); word-break: break-all; margin: 4px 0 8px; }
+  .open-file { margin-bottom: 4px; }
+  .diff .del { color: #ff8b8b; background: rgba(255,107,107,.08); display: block; }
+  .diff .add { color: #6fe0a8; background: rgba(63,207,142,.08); display: block; }
   .log { color: var(--err); font-size: 12px; }
 </style>
 </head>
@@ -279,6 +283,7 @@ function finish(id, isError, content) {
 function agentDone(n, status) {
   const was = n.status;
   n.status = status;
+  if (was === 'run' && isLive()) n.doneT = performance.now();
   // el subagente le manda un sobre con su resultado al agente que lo lanzó
   if (was === 'run' && isLive() && n.parent) S.fx.push({ kind: 'mail', from: n.id, to: n.parent, t0: performance.now(), ok: status !== 'error' });
   if (openNode === n) openPanel(n);
@@ -430,13 +435,33 @@ function drawCable(g, c, now) {
 }
 
 // ---------- Robot ----------
+// Brazo: hombro en el costado del cuerpo; ángulo 0 = colgando hacia abajo, positivo = gira hacia adentro del lado izquierdo
+function drawArm(g, side, ang, col) {
+  g.save(); g.translate(side * 21, 5); g.rotate(ang);
+  g.strokeStyle = '#cfd8ee'; g.lineWidth = 6; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 15); g.stroke();
+  g.fillStyle = '#eef2fb'; g.strokeStyle = col; g.lineWidth = 1.6;
+  g.beginPath(); g.arc(0, 19, 5, 0, TAU); g.fill(); g.stroke();   // mano
+  g.restore();
+  g.fillStyle = col; g.beginPath(); g.arc(side * 21, 5, 4, 0, TAU); g.fill();  // hombro
+}
+
+function sparkle(g, x, y, r) {
+  g.beginPath();
+  for (let k = 0; k < 8; k++) { const ang = k * Math.PI / 4, rr = k % 2 ? r * .35 : r; g[k ? 'lineTo' : 'moveTo'](x + Math.cos(ang) * rr, y + Math.sin(ang) * rr); }
+  g.closePath(); g.fill();
+}
+
 function drawRobot(g, a, now) {
   const sc = scl(a), working = a.status === 'run', err = a.status === 'error';
   const col = err ? COL.err : a.color, hov = hover === a, ph = a.phase;
+  const thinking = working && !a.busy && a.bubbleThinking && now - a.bubbleT < 4000;
+  const party = !working && !err && a.doneT && now - a.doneT < 1800;
   const bounce = a.bounceT ? Math.max(0, 1 - (now - a.bounceT) / 450) : 0;
-  const bob = (working ? Math.sin(now / 170 + ph) * 3 : Math.sin(now / 1000 + ph) * 1.2) - Math.sin(bounce * Math.PI) * 12;
+  const fl = (working ? Math.sin(now / 170 + ph) * 3 : Math.sin(now / 1000 + ph) * 2) - Math.sin(bounce * Math.PI) * 12
+           - (party ? Math.abs(Math.sin(now / 160)) * 8 : 0);
   g.save(); g.translate(a.x, a.y); g.scale(sc, sc);
-  const base = working ? 1 : .88; g.globalAlpha = base;
+  const base = working ? 1 : .92; g.globalAlpha = base;
 
   // destello al aparecer
   const age = now - a.born;
@@ -445,68 +470,108 @@ function drawRobot(g, a, now) {
     g.beginPath(); g.arc(0, 0, 20 + k * 90, 0, TAU); g.stroke(); g.globalAlpha = base;
   }
 
-  // plataforma
+  // plataforma con ondas mientras trabaja
   const pg = g.createRadialGradient(0, 46, 2, 0, 46, 64);
   pg.addColorStop(0, col + (working ? '70' : '30')); pg.addColorStop(1, 'transparent');
   g.fillStyle = pg; g.beginPath(); g.ellipse(0, 46, 64, 20, 0, 0, TAU); g.fill();
   g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.ellipse(0, 46, 42, 12, 0, 0, TAU); g.stroke();
+  // contexto usado: arco sobre el borde de la plataforma
+  if (a.ctx) {
+    g.lineWidth = 3; g.globalAlpha = base * .9;
+    g.beginPath(); g.ellipse(0, 46, 42, 12, 0, Math.PI * .5, Math.PI * .5 + TAU * Math.min(1, a.ctx / 1e6)); g.stroke();
+    g.lineWidth = 1.5; g.globalAlpha = base;
+  }
   if (working) for (let j = 0; j < 2; j++) {
     const k = (now / 1300 + ph + j * .5) % 1;
     g.globalAlpha = (1 - k) * .6; g.beginPath(); g.ellipse(0, 46, 42 + k * 46, 12 + k * 14, 0, 0, TAU); g.stroke();
   }
   g.globalAlpha = base;
-  // sombra
-  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 44, 26 - bob * .6, 6, 0, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 44, 24 - fl * .6, 6, 0, 0, TAU); g.fill();
 
-  g.translate(0, bob - 6);
+  g.translate(0, fl - 8);
   const outline = hov ? '#ffffff' : col;
-  // brazos (el derecho se levanta y trabaja mientras usa herramientas)
-  g.strokeStyle = '#c9d3ea'; g.lineWidth = 6; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(-22, 8); g.lineTo(-31, 23 + Math.sin(now / 600 + ph) * 2); g.stroke();
-  g.save(); g.translate(22, 6);
-  g.rotate(working && a.busy ? -2.1 + Math.sin(now / 130 + ph) * .35 : .45);
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 17); g.stroke();
-  g.fillStyle = col; g.beginPath(); g.arc(0, 19, 3.5, 0, TAU); g.fill();
-  g.restore();
+
+  // propulsor (flota en vez de tener piernas)
+  const jetH = 12 + (working ? Math.sin(now / 55) * 3 + 4 : 0);
+  const jet = g.createLinearGradient(0, 33, 0, 33 + jetH);
+  jet.addColorStop(0, col + (working ? 'ee' : '88')); jet.addColorStop(1, 'transparent');
+  g.fillStyle = jet; g.beginPath(); g.moveTo(-8, 33); g.lineTo(8, 33); g.lineTo(0, 33 + jetH); g.closePath(); g.fill();
+
   // cuerpo
-  const bodyG = g.createLinearGradient(0, -4, 0, 34); bodyG.addColorStop(0, '#2c3858'); bodyG.addColorStop(1, '#161d33');
-  roundRect(g, -22, -4, 44, 37, 11); g.fillStyle = bodyG; g.fill();
+  const bodyG = g.createLinearGradient(0, -4, 0, 34); bodyG.addColorStop(0, '#34416a'); bodyG.addColorStop(1, '#171e36');
+  roundRect(g, -21, -4, 42, 38, 12); g.fillStyle = bodyG; g.fill();
   g.lineWidth = hov ? 3 : 2; g.strokeStyle = outline; g.stroke();
-  // luz del pecho
-  g.fillStyle = col; g.globalAlpha = base * (working ? .55 + .45 * Math.sin(now / 250 + ph) : .6);
-  g.beginPath(); g.arc(0, 14, a.id === 'root' ? 6 : 4.5, 0, TAU); g.fill(); g.globalAlpha = base;
-  // cabeza
-  roundRect(g, -28, -52, 56, 46, 15); g.fillStyle = '#e4eaf7'; g.fill();
+  // panza: ecualizador que se mueve al trabajar
+  roundRect(g, -12, 5, 24, 19, 5); g.fillStyle = '#0b1020'; g.fill();
+  g.fillStyle = col;
+  for (let i = 0; i < 3; i++) {
+    const hgt = working ? 3 + Math.abs(Math.sin(now / 120 + i * 1.3 + ph)) * 12 : 3;
+    roundRect(g, -8 + i * 6, 21 - hgt, 4, hgt, 1.5); g.fill();
+  }
+
+  // brazos (delante del cuerpo) con poses según el estado
+  let L = .35 + Math.sin(now / 900 + ph) * .06, R = -.35 - Math.sin(now / 900 + ph) * .06;
+  if (err) { L = .08; R = -.08; }
+  else if (party) { L = 2.6 - Math.sin(now / 90) * .4; R = -2.6 + Math.sin(now / 90) * .4; }
+  else if (working && a.busy) { R = -2.2 + Math.sin(now / 130 + ph) * .35; L = .55 + Math.sin(now / 260 + ph) * .15; }
+  else if (thinking) { R = -2.75 + Math.sin(now / 90) * .08; }
+  drawArm(g, -1, L, col); drawArm(g, 1, R, col);
+
+  // cuello y cabeza
+  g.fillStyle = '#8f9bbb'; roundRect(g, -7, -10, 14, 8, 3); g.fill();
+  for (const s of [-1, 1]) {  // orejas
+    g.fillStyle = col; g.beginPath(); g.arc(s * 30, -31, 5.5, 0, TAU); g.fill();
+    g.fillStyle = '#0b1020'; g.beginPath(); g.arc(s * 30, -31, 2, 0, TAU); g.fill();
+  }
+  const headG = g.createLinearGradient(0, -54, 0, -8); headG.addColorStop(0, '#f4f7fd'); headG.addColorStop(1, '#cdd6ea');
+  roundRect(g, -28, -54, 56, 46, 16); g.fillStyle = headG; g.fill();
   g.lineWidth = hov ? 3 : 2; g.strokeStyle = outline; g.stroke();
-  roundRect(g, -21, -45, 42, 31, 10); g.fillStyle = '#0b1020'; g.fill();
-  drawFace(g, a, now, col, working, err);
+  roundRect(g, -21, -47, 42, 31, 10); g.fillStyle = '#0b1020'; g.fill();
+  g.fillStyle = 'rgba(255,255,255,.07)';  // reflejo de la pantalla
+  g.beginPath(); g.moveTo(-17, -45); g.lineTo(-2, -45); g.lineTo(-13, -19); g.lineTo(-19, -19); g.closePath(); g.fill();
+  drawFace(g, a, now, col, working, err, thinking, party);
+
   // antena
-  g.strokeStyle = '#c9d3ea'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -52); g.lineTo(0, -63); g.stroke();
+  g.strokeStyle = '#cfd8ee'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -54); g.lineTo(0, -65); g.stroke();
   const bulb = err ? COL.err : !working ? COL.ok : (Math.floor(now / 380 + ph) % 2 ? col : '#ffffff');
   g.shadowColor = bulb; g.shadowBlur = working ? 16 : 6; g.fillStyle = bulb;
-  g.beginPath(); g.arc(0, -67, 5, 0, TAU); g.fill(); g.shadowBlur = 0;
+  g.beginPath(); g.arc(0, -69, 5, 0, TAU); g.fill(); g.shadowBlur = 0;
+
+  // chispas de celebración
+  if (party) {
+    const p = (now - a.doneT) / 1800;
+    g.fillStyle = '#ffd866'; g.globalAlpha = 1 - p;
+    for (let k = 0; k < 7; k++) {
+      const ang = k * TAU / 7 + p * 2, d = 46 + p * 40;
+      sparkle(g, Math.cos(ang) * d, -28 + Math.sin(ang) * d * .8, 6 * (1 - p * .6));
+    }
+  }
   g.restore();
-  hits.push({ space: 'w', node: a, cx: a.x, cy: a.y - 10 * sc, r: 52 * sc });
+  hits.push({ space: 'w', node: a, cx: a.x, cy: a.y - 14 * sc, r: 54 * sc });
 }
 
-function drawFace(g, a, now, col, working, err) {
-  const thinking = a.bubbleThinking && now - a.bubbleT < 4000;
-  let lx = 0, ly = 0;
-  if (working && a.busy) { lx = 4; ly = -3; }        // mira hacia la herramienta (arriba a la derecha)
-  else if (thinking) { lx = -2; ly = -4; }            // piensa mirando arriba
+function drawFace(g, a, now, col, working, err, thinking, party) {
+  // la mirada se mueve suave hacia su objetivo
+  let tx = 0, ty = 0;
+  if (working && a.busy) { tx = 4; ty = -3; } else if (thinking) { tx = -3; ty = -4; }
+  else if (working) { tx = Math.sin(now / 1700 + a.phase) * 3; }
+  a.lx = (a.lx || 0) + (tx - (a.lx || 0)) * .15; a.ly = (a.ly || 0) + (ty - (a.ly || 0)) * .15;
   if (now > a.blinkAt + 140) a.blinkAt = now + 1800 + Math.random() * 3500;
-  const blink = now > a.blinkAt && now < a.blinkAt + 140;
-  const ey = -31 + ly;
+  const blink = now > a.blinkAt && now < a.blinkAt + 140, ey = -33 + a.ly;
   g.save(); g.shadowColor = col; g.shadowBlur = 8;
   g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2.6; g.lineCap = 'round';
   if (err) {
     for (const ex of [-9, 9]) { g.beginPath(); g.moveTo(ex - 4, ey - 4); g.lineTo(ex + 4, ey + 4); g.moveTo(ex + 4, ey - 4); g.lineTo(ex - 4, ey + 4); g.stroke(); }
+    g.beginPath(); g.arc(0, -19, 5, Math.PI * 1.15, Math.PI * 1.85); g.stroke();                                  // boca triste
   } else if (!working) {
     for (const ex of [-9, 9]) { g.beginPath(); g.arc(ex, ey + 3, 5, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }  // ojos felices ^ ^
-    g.beginPath(); g.arc(0, -24, 5, Math.PI * .15, Math.PI * .85); g.stroke();                                    // sonrisa
+    g.beginPath(); g.arc(0, -26, party ? 6 : 5, Math.PI * .15, Math.PI * .85); g.stroke();                        // sonrisa
+    g.shadowBlur = 0; g.fillStyle = '#ff8fb1'; g.globalAlpha = .45;                                                // mejillas
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 15, -24, 3.5, 2, 0, 0, TAU); g.fill(); }
   } else {
-    for (const ex of [-9, 9]) { roundRect(g, ex - 3.5 + lx, ey - 5, 7, blink ? 2 : 11, 3); g.fill(); }
-    if (thinking) { g.globalAlpha *= .8; g.beginPath(); g.moveTo(-4, -20); g.lineTo(4, -20); g.stroke(); }
+    for (const ex of [-9, 9]) { roundRect(g, ex - 3.5 + a.lx, ey - 5, 7, blink ? 2 : 11, 3); g.fill(); }
+    if (thinking) { g.beginPath(); g.arc(3, -21, 2.2, 0, TAU); g.stroke(); }                                         // boquita "o"
+    else { g.beginPath(); g.moveTo(-4 + a.lx * .5, -21); g.lineTo(4 + a.lx * .5, -21); g.stroke(); }
   }
   g.restore();
 }
@@ -713,6 +778,37 @@ function draw(now) {
   drawFx(g, now);
   for (const a of agents) drawBubble(g, a, now);
   drawTimeline(g, now);
+  drawTooltip(g);
+}
+
+// Tooltip al pasar el mouse: qué es y qué hace, sin hacer clic
+let mouse = null;
+function drawTooltip(g) {
+  if (!hover || !mouse || drag) return;
+  const n = hover, lines = [];
+  if (n.kind === 'tool') {
+    lines.push([`${n.icon}  ${n.name}`, n.color, 600]);
+    lines.push([n.summary || '', COL.text, 400]);
+    lines.push([(n.status === 'run' ? 'en curso · ' : n.status === 'error' ? 'error · ' : '') + fmtDur((n.end || clock()) - n.start) + ' · clic para ver detalles', COL.muted, 400]);
+  } else {
+    lines.push([n.label, n.color, 600]);
+    if (n.summary) lines.push([n.summary, COL.text, 400]);
+    lines.push([`${n.toolCount} herramientas · ${fmtDur((n.end || clock()) - n.start)} · clic para ver detalles`, COL.muted, 400]);
+  }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.font = `12px ${SANS}`;
+  const txt = lines.map(([t, c, w]) => [fit(t, 340), c, w]);
+  const w = Math.max(...txt.map(([t]) => g.measureText(t).width)) + 22, h = txt.length * 18 + 12;
+  let x = mouse[0] + 14, y = mouse[1] + 16;
+  if (x + w > W - 8) x = mouse[0] - w - 10;
+  if (y + h > H - 8) y = mouse[1] - h - 10;
+  roundRect(g, x, y, w, h, 8); g.fillStyle = 'rgba(14,20,38,.97)'; g.fill();
+  g.strokeStyle = n.color; g.lineWidth = 1; g.stroke();
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  txt.forEach(([t, c, wt], i) => {
+    g.font = `${wt} 12px ${SANS}`;
+    g.fillStyle = c; g.fillText(t, x + 11, y + 15 + i * 18);
+  });
 }
 
 let statTick = 0, lastFrame = performance.now();
@@ -722,7 +818,11 @@ function loop() {
   if (S) { layout(1 - Math.exp(-dt / 220)); autoFit(1 - Math.exp(-dt / 260)); }
   if (VS && S && !replayTimer) {
     const root = S.nodes.get('root'), active = Date.now() - S.last < 30000;
-    if (root.status !== 'error') { root.status = active ? 'run' : 'done'; root.end = active ? null : S.last; }
+    if (root.status !== 'error') {
+      const st = active ? 'run' : 'done';
+      if (root.status === 'run' && st === 'done' && Date.now() - S.last < 40000) root.doneT = performance.now();
+      root.status = st; root.end = active ? null : S.last;
+    }
     const tEnd = active ? null : S.last;
     if (S.running !== active || S.tEnd !== tEnd) { S.running = active; S.tEnd = tEnd; renderStats(); }
   }
@@ -753,12 +853,14 @@ cv.addEventListener('pointermove', e => {
     if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; follow = false; cv.classList.add('drag'); }
     cam.x -= dx / cam.s; cam.y -= dy / cam.s; drag.x = e.clientX; drag.y = e.clientY;
   } else { hover = hit(e.clientX, e.clientY); cv.style.cursor = hover ? 'pointer' : ''; }
+  mouse = [e.clientX, e.clientY];
 });
 cv.addEventListener('pointerup', e => {
   cv.classList.remove('drag');
   if (drag && !drag.moved) { const n = hit(e.clientX, e.clientY); n ? openPanel(n) : closePanel(); }
   drag = null;
 });
+cv.addEventListener('pointerleave', () => { hover = null; mouse = null; });
 cv.addEventListener('wheel', e => {
   e.preventDefault(); follow = false;
   const [wx, wy] = toWorld(e.clientX, e.clientY);
@@ -784,7 +886,28 @@ function openPanel(n) {
     if (n.result) { b.append(el('h3', null, 'Respuesta final')); b.append(el('div', 'txt', n.result)); }
     else if (n.texts.length) { b.append(el('h3', null, 'Mensajes')); n.texts.forEach(t => b.append(el('div', 'txt', t))); }
   } else {
-    b.append(el('h3', null, 'Entrada')); b.append(el('pre', 'mono', JSON.stringify(n.input, null, 2)));
+    const inp = n.input || {}, file = inp.file_path || inp.notebook_path;
+    if (file) {
+      b.append(el('div', 'file mono', file));
+      if (VS) {
+        const btn = el('button', 'btn open-file', '↗ Abrir en el editor');
+        btn.onclick = () => VS.postMessage({ cmd: 'openFile', path: file, line: inp.offset || 0 });
+        b.append(btn);
+      }
+    }
+    if (inp.old_string != null || inp.new_string != null) {
+      b.append(el('h3', null, 'Cambio'));
+      const pre = el('pre', 'mono diff');
+      for (const l of String(inp.old_string || '').split('\n')) pre.append(el('span', 'del', '- ' + l + '\n'));
+      for (const l of String(inp.new_string || '').split('\n')) pre.append(el('span', 'add', '+ ' + l + '\n'));
+      b.append(pre);
+    } else if (inp.command) {
+      b.append(el('h3', null, 'Comando')); b.append(el('pre', 'mono', '$ ' + inp.command));
+    } else if (inp.content != null) {
+      b.append(el('h3', null, 'Contenido')); b.append(el('pre', 'mono', String(inp.content).slice(0, 8000)));
+    } else {
+      b.append(el('h3', null, 'Entrada')); b.append(el('pre', 'mono', JSON.stringify(n.input, null, 2)));
+    }
     if (n.result != null) { b.append(el('h3', null, n.status === 'error' ? 'Error' : 'Resultado')); b.append(el('pre', 'mono', n.result.slice(0, 8000))); }
   }
   $('#panel').classList.add('open');
