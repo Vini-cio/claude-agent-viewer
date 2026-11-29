@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor de agentes</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1f1f1d; --muted: #6b6b66;
+    --border: #e2e1dc; --agent: #c96442; --tool: #3b6ea8; --ok: #2f8a4c; --err: #c23a3a;
+    --run: #c99a20; --code: #f1f0ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1b19; --panel: #242422; --text: #ecebe6; --muted: #9a9993;
+      --border: #3a3936; --agent: #e08460; --tool: #7aa7dc; --ok: #5cc27c; --err: #f07070;
+      --run: #e6c050; --code: #2e2d2a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { padding: 16px; border-bottom: 1px solid var(--border); background: var(--panel);
+           position: sticky; top: 0; z-index: 2; }
+  h1 { margin: 0 0 10px; font-size: 16px; }
+  form { display: flex; gap: 8px; }
+  textarea { flex: 1; min-height: 44px; resize: vertical; padding: 8px 10px; border-radius: 8px;
+             border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
+  button { padding: 0 16px; border-radius: 8px; border: 0; background: var(--agent); color: #fff;
+           font: inherit; font-weight: 600; cursor: pointer; }
+  button.stop { background: var(--err); }
+  #stats { margin-top: 8px; color: var(--muted); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+
+  .node { border-left: 2px solid var(--border); margin: 6px 0 6px 6px; padding-left: 12px; }
+  .node.agent { border-left-color: var(--agent); }
+  .row { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 6px;
+         border-radius: 6px; }
+  .row:hover { background: var(--code); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--run);
+         animation: pulse 1s infinite; }
+  .done > .row .dot { background: var(--ok); animation: none; }
+  .error > .row .dot { background: var(--err); animation: none; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .badge { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #fff; flex: none; }
+  .agent > .row .badge { background: var(--agent); }
+  .tool > .row .badge { background: var(--tool); }
+  .summary { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .time { margin-left: auto; color: var(--muted); font-size: 12px; flex: none; }
+  .children.collapsed, .detail.collapsed { display: none; }
+  .detail { margin: 4px 0 4px 6px; }
+  pre { margin: 0; padding: 8px; background: var(--code); border-radius: 6px; font-size: 12px;
+        white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+  .text { padding: 6px 8px; margin: 4px 0; border-radius: 6px; background: var(--panel);
+          border: 1px solid var(--border); white-space: pre-wrap; }
+  .final { border-color: var(--ok); }
+  .log { color: var(--err); font-family: monospace; font-size: 12px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Visor de agentes · Claude Code</h1>
+  <form id="f">
+    <textarea id="prompt" placeholder="Ej: Usa dos subagentes Explore en paralelo: uno que resuma los modelos de addons/sale y otro los de addons/stock."></textarea>
+    <button id="btn">Ejecutar</button>
+  </form>
+  <div id="stats"></div>
+</header>
+<main id="tree"><div class="empty">Escribe un prompt y pulsa Ejecutar. Los subagentes aparecerán anidados.</div></main>
+
+<script>
+const $ = s => document.querySelector(s);
+let es = null, nodes = {}, t0 = 0, counts = {};
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// Crea un nodo colapsable (agente o herramienta)
+function makeNode(kind, label, summary) {
+  const n = el('div', 'node ' + kind);
+  const row = el('div', 'row');
+  row.append(el('span', 'dot'), el('span', 'badge', label), el('span', 'summary', summary || ''));
+  const time = el('span', 'time'); row.append(time);
+  const detail = el('div', 'detail' + (kind === 'tool' ? ' collapsed' : ''));
+  const children = el('div', 'children');
+  row.onclick = () => { children.classList.toggle('collapsed'); if (kind === 'tool') detail.classList.toggle('collapsed'); };
+  n.append(row, detail, children);
+  n._time = time; n._detail = detail; n._children = children; n._start = performance.now();
+  return n;
+}
+
+// Resume la entrada de una herramienta en una línea
+function summarize(name, input) {
+  if (!input) return '';
+  return input.description || input.command || input.file_path || input.pattern || input.path
+      || input.prompt || JSON.stringify(input);
+}
+
+function containerFor(parentId) {
+  return (parentId && nodes[parentId]) ? nodes[parentId]._children : nodes.root._children;
+}
+
+function finish(id, isError, content) {
+  const n = nodes[id]; if (!n) return;
+  n.classList.add(isError ? 'error' : 'done');
+  n._time.textContent = ((performance.now() - n._start) / 1000).toFixed(1) + 's';
+  if (content != null && !n.classList.contains('agent')) {
+    const txt = Array.isArray(content) ? content.map(c => c.text || '').join('\n') : String(content);
+    const pre = el('pre', null, txt.slice(0, 4000)); n._detail.append(pre);
+  }
+}
+
+function stat() {
+  const s = Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(' · ');
+  $('#stats').textContent = s;
+}
+
+function handle(ev) {
+  const parent = ev.parent_tool_use_id || null;
+  const content = (ev.message && Array.isArray(ev.message.content)) ? ev.message.content : [];
+
+  if (ev.type === 'system' && ev.subtype === 'init') {
+    nodes.root._detail.append(el('div', 'summary', `modelo ${ev.model || ''} · cwd ${ev.cwd}`));
+  }
+
+  if (ev.type === 'assistant') {
+    for (const b of content) {
+      if (b.type === 'text' && b.text.trim()) {
+        containerFor(parent).append(el('div', 'text', b.text));
+      }
+      if (b.type === 'tool_use') {
+        const isAgent = b.name === 'Agent' || b.name === 'Task';
+        const label = isAgent ? `${b.input.subagent_type || 'agente'}` : b.name;
+        const n = makeNode(isAgent ? 'agent' : 'tool', label, summarize(b.name, b.input));
+        if (!isAgent) n._detail.append(el('pre', null, JSON.stringify(b.input, null, 2)));
+        else if (b.input.prompt) n._detail.append(el('div', 'summary', 'Encargo: ' + b.input.prompt.slice(0, 300)));
+        nodes[b.id] = n;
+        containerFor(parent).append(n);
+        counts[isAgent ? 'subagentes' : 'herramientas'] = (counts[isAgent ? 'subagentes' : 'herramientas'] || 0) + 1;
+        stat();
+      }
+    }
+  }
+
+  if (ev.type === 'user') {
+    for (const b of content) {
+      if (b.type === 'tool_result') finish(b.tool_use_id, b.is_error, b.content);
+    }
+  }
+
+  if (ev.type === 'result') {
+    finish('root', ev.is_error);
+    if (ev.result) nodes.root._children.append(el('div', 'text final', ev.result));
+    counts['coste'] = '$' + (ev.total_cost_usd || 0).toFixed(4);
+    counts['turnos'] = ev.num_turns;
+    stat();
+  }
+
+  if (ev.type === 'viewer_log' || ev.type === 'viewer_error') {
+    containerFor(null).append(el('div', 'log', ev.text || ev.error));
+  }
+  if (ev.type === 'viewer_done') stop();
+}
+
+function stop() {
+  if (es) { es.close(); es = null; }
+  if (nodes.root && !nodes.root.classList.contains('done')) nodes.root.classList.add('done');
+  $('#btn').textContent = 'Ejecutar'; $('#btn').classList.remove('stop');
+}
+
+$('#f').onsubmit = e => {
+  e.preventDefault();
+  if (es) return stop();  // el botón hace de "Detener"
+  const prompt = $('#prompt').value.trim();
+  if (!prompt) return;
+  nodes = {}; counts = {}; stat();
+  const root = makeNode('agent', 'principal', prompt);
+  nodes.root = root;
+  $('#tree').replaceChildren(root);
+  $('#btn').textContent = 'Detener'; $('#btn').classList.add('stop');
+  es = new EventSource('/run?prompt=' + encodeURIComponent(prompt));
+  es.onmessage = m => handle(JSON.parse(m.data));
+  es.onerror = () => stop();
+};
+$('#prompt').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#f').requestSubmit();
+});
+</script>
+</body>
+</html>
