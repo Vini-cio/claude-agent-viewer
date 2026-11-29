@@ -3,193 +3,728 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visor de agentes</title>
+<title>Claude Agent Viewer</title>
 <style>
   :root {
-    --bg: #f7f7f5; --panel: #ffffff; --text: #1f1f1d; --muted: #6b6b66;
-    --border: #e2e1dc; --agent: #c96442; --tool: #3b6ea8; --ok: #2f8a4c; --err: #c23a3a;
-    --run: #c99a20; --code: #f1f0ec;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #1b1b19; --panel: #242422; --text: #ecebe6; --muted: #9a9993;
-      --border: #3a3936; --agent: #e08460; --tool: #7aa7dc; --ok: #5cc27c; --err: #f07070;
-      --run: #e6c050; --code: #2e2d2a;
-    }
+    --bg: #070a14; --bg2: #0d1222; --panel: rgba(16, 22, 40, .92); --text: #dfe6f5; --muted: #7d89a6;
+    --border: #233050; --root: #5fb4ff; --sub: #b18cff; --tool: #e0a83a; --ok: #3fcf8e; --err: #ff6b6b;
+    --accent: #d9774f; --code: #0a0f1d;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  header { padding: 16px; border-bottom: 1px solid var(--border); background: var(--panel);
-           position: sticky; top: 0; z-index: 2; }
-  h1 { margin: 0 0 10px; font-size: 16px; }
-  form { display: flex; gap: 8px; }
-  textarea { flex: 1; min-height: 44px; resize: vertical; padding: 8px 10px; border-radius: 8px;
-             border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
-  button { padding: 0 16px; border-radius: 8px; border: 0; background: var(--agent); color: #fff;
-           font: inherit; font-weight: 600; cursor: pointer; }
-  button.stop { background: var(--err); }
-  #stats { margin-top: 8px; color: var(--muted); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
-  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+               font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow: hidden; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 
-  .node { border-left: 2px solid var(--border); margin: 6px 0 6px 6px; padding-left: 12px; }
-  .node.agent { border-left-color: var(--agent); }
-  .row { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 6px;
-         border-radius: 6px; }
-  .row:hover { background: var(--code); }
-  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--run);
-         animation: pulse 1s infinite; }
-  .done > .row .dot { background: var(--ok); animation: none; }
-  .error > .row .dot { background: var(--err); animation: none; }
+  /* ---------- barra superior ---------- */
+  #top { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center;
+         gap: 12px; padding: 10px 16px; flex-wrap: wrap;
+         background: linear-gradient(var(--bg) 40%, transparent); }
+  #top h1 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .3px; }
+  #top h1 span { color: var(--accent); }
+  #stats { color: var(--muted); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+  #stats b { color: var(--text); font-weight: 600; }
+  #stats .cost { color: var(--ok); }
+  .grow { flex: 1; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn { background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: 7px;
+         padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--root); }
+  .btn.on { background: #1a2644; border-color: var(--root); color: var(--root); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  select.btn { padding-right: 4px; }
+
+  /* ---------- barra de prompt ---------- */
+  #bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5;
+         width: min(820px, calc(100% - 32px)); display: flex; gap: 8px; padding: 8px;
+         background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+         box-shadow: 0 10px 40px rgba(0,0,0,.5); backdrop-filter: blur(8px); }
+  #prompt { flex: 1; min-height: 40px; max-height: 160px; resize: none; padding: 9px 10px; border: 0;
+            background: transparent; color: var(--text); font: inherit; outline: none; }
+  #run { padding: 0 18px; border-radius: 8px; border: 0; background: var(--accent); color: #fff;
+         font: inherit; font-weight: 700; cursor: pointer; }
+  #run.stop { background: var(--err); }
+
+  /* ---------- vistas ---------- */
+  #graph { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #graph.drag { cursor: grabbing; }
+  #tree { position: fixed; inset: 0; overflow: auto; padding: 70px 16px 120px; display: none; }
+  body.tree #tree { display: block; }
+  body.tree #graph { display: none; }
+  #hint { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); color: var(--muted);
+          text-align: center; pointer-events: none; max-width: 420px; padding: 0 16px; }
+
+  /* ---------- panel de detalle ---------- */
+  #panel { position: fixed; top: 56px; right: 12px; bottom: 90px; width: min(420px, calc(100% - 24px));
+           z-index: 6; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+           padding: 14px; overflow: auto; transform: translateX(calc(100% + 24px)); transition: transform .25s;
+           backdrop-filter: blur(8px); }
+  #panel.open { transform: none; }
+  #panel h2 { margin: 0 30px 4px 0; font-size: 15px; }
+  #panel .sub { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  #panel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 14px 0 6px; }
+  #panel .x { position: absolute; top: 10px; right: 10px; }
+  pre { margin: 0; padding: 8px; background: var(--code); border: 1px solid var(--border); border-radius: 6px;
+        font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 340px; overflow: auto; }
+  .txt { white-space: pre-wrap; padding: 8px; border-radius: 6px; background: var(--code);
+         border: 1px solid var(--border); margin-bottom: 6px; font-size: 13px; }
+
+  /* ---------- vista árbol ---------- */
+  .tnode { border-left: 2px solid var(--border); margin: 6px 0 6px 6px; padding-left: 12px; }
+  .tnode.agent { border-left-color: var(--sub); }
+  .trow { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+  .trow:hover { background: var(--bg2); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--tool); animation: pulse 1s infinite; }
+  .done > .trow .dot { background: var(--ok); animation: none; }
+  .error > .trow .dot { background: var(--err); animation: none; }
   @keyframes pulse { 50% { opacity: .3; } }
-  .badge { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #fff; flex: none; }
-  .agent > .row .badge { background: var(--agent); }
-  .tool > .row .badge { background: var(--tool); }
-  .summary { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .time { margin-left: auto; color: var(--muted); font-size: 12px; flex: none; }
-  .children.collapsed, .detail.collapsed { display: none; }
-  .detail { margin: 4px 0 4px 6px; }
-  pre { margin: 0; padding: 8px; background: var(--code); border-radius: 6px; font-size: 12px;
-        white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
-  .text { padding: 6px 8px; margin: 4px 0; border-radius: 6px; background: var(--panel);
-          border: 1px solid var(--border); white-space: pre-wrap; }
+  .badge { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; color: #0b0f1c; flex: none; }
+  .agent > .trow .badge { background: var(--sub); }
+  .tool > .trow .badge { background: var(--root); }
+  .tsum { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .ttime { margin-left: auto; color: var(--muted); font-size: 12px; flex: none; }
+  .tchildren.collapsed, .tdetail.collapsed { display: none; }
+  .tdetail { margin: 4px 0 4px 6px; }
   .final { border-color: var(--ok); }
-  .log { color: var(--err); font-family: monospace; font-size: 12px; }
-  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+  .log { color: var(--err); font-size: 12px; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Visor de agentes · Claude Code</h1>
-  <form id="f">
-    <textarea id="prompt" placeholder="Ej: Usa dos subagentes Explore en paralelo: uno que resuma los modelos de addons/sale y otro los de addons/stock."></textarea>
-    <button id="btn">Ejecutar</button>
-  </form>
+<canvas id="graph"></canvas>
+<div id="tree"></div>
+<div id="hint">Escribe un prompt abajo y pulsa <b>Ejecutar</b>.<br>El agente principal aparece en el centro; cada subagente y herramienta brota de quien lo lanzó.</div>
+
+<div id="top">
+  <h1><span>✳</span> Claude Agent Viewer</h1>
   <div id="stats"></div>
-</header>
-<main id="tree"><div class="empty">Escribe un prompt y pulsa Ejecutar. Los subagentes aparecerán anidados.</div></main>
+  <div class="grow"></div>
+  <div class="btns">
+    <button class="btn on" id="vGraph">Grafo</button>
+    <button class="btn" id="vTree">Árbol</button>
+    <button class="btn" id="fit" title="Volver a encuadrar todo">Centrar</button>
+    <button class="btn" id="replay" disabled title="Repetir la última ejecución como video">▶ Repetir</button>
+    <select class="btn" id="speed" title="Velocidad de repetición">
+      <option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option>
+    </select>
+    <button class="btn" id="save" disabled title="Guardar la ejecución (.jsonl)">Guardar</button>
+    <button class="btn" id="open" title="Abrir una ejecución guardada">Abrir</button>
+    <input type="file" id="file" accept=".jsonl,.json,.txt" hidden>
+  </div>
+</div>
+
+<div id="panel"><button class="btn x" id="close">✕</button><div id="pbody"></div></div>
+
+<form id="bar">
+  <textarea id="prompt" rows="1" placeholder="¿Qué quieres que haga Claude? (Cmd/Ctrl+Enter para ejecutar)"></textarea>
+  <button id="run">Ejecutar</button>
+</form>
 
 <script>
+'use strict';
 const $ = s => document.querySelector(s);
-let es = null, nodes = {}, t0 = 0, counts = {};
+const TAU = Math.PI * 2;
+const COL = { root: '#5fb4ff', sub: '#b18cff', tool: '#e0a83a', ok: '#3fcf8e', err: '#ff6b6b', text: '#dfe6f5', muted: '#7d89a6' };
+const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
+// ======================================================================
+// Estado compartido
+// ======================================================================
+let S;                 // estado del grafo
+let rec = null;        // grabación de la ejecución actual {prompt, events:[{t, ev}]}
+let es = null;         // EventSource en vivo
+let replayTimer = null;
+
+function resetState(prompt) {
+  S = {
+    nodes: new Map(), particles: [], seenMsg: new Set(),
+    agents: 0, tools: 0, cost: null, turns: null, outTok: 0,
+    t0: performance.now(), tEnd: null, running: true, prompt,
+  };
+  addNode('root', 'agent', null, { label: 'principal', summary: prompt || 'sesión', prompt });
+  S.nodes.get('root').born -= 1000;  // sin animación de aparición
+  follow = true;
+  closePanel();
+  treeReset(prompt);
+  $('#hint').style.display = 'none';
+  renderStats();
 }
 
-// Crea un nodo colapsable (agente o herramienta)
-function makeNode(kind, label, summary) {
-  const n = el('div', 'node ' + kind);
-  const row = el('div', 'row');
-  row.append(el('span', 'dot'), el('span', 'badge', label), el('span', 'summary', summary || ''));
-  const time = el('span', 'time'); row.append(time);
-  const detail = el('div', 'detail' + (kind === 'tool' ? ' collapsed' : ''));
-  const children = el('div', 'children');
-  row.onclick = () => { children.classList.toggle('collapsed'); if (kind === 'tool') detail.classList.toggle('collapsed'); };
-  n.append(row, detail, children);
-  n._time = time; n._detail = detail; n._children = children; n._start = performance.now();
-  return n;
-}
-
-// Resume la entrada de una herramienta en una línea
-function summarize(name, input) {
+// ======================================================================
+// Eventos de Claude Code (stream-json) → modelo
+// ======================================================================
+function summarize(input) {
   if (!input) return '';
-  return input.description || input.command || input.file_path || input.pattern || input.path
-      || input.prompt || JSON.stringify(input);
-}
-
-function containerFor(parentId) {
-  return (parentId && nodes[parentId]) ? nodes[parentId]._children : nodes.root._children;
-}
-
-function finish(id, isError, content) {
-  const n = nodes[id]; if (!n) return;
-  n.classList.add(isError ? 'error' : 'done');
-  n._time.textContent = ((performance.now() - n._start) / 1000).toFixed(1) + 's';
-  if (content != null && !n.classList.contains('agent')) {
-    const txt = Array.isArray(content) ? content.map(c => c.text || '').join('\n') : String(content);
-    const pre = el('pre', null, txt.slice(0, 4000)); n._detail.append(pre);
-  }
-}
-
-function stat() {
-  const s = Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(' · ');
-  $('#stats').textContent = s;
+  const v = input.description || input.command || input.file_path || input.pattern || input.path
+         || input.url || input.query || input.prompt;
+  return String(v != null ? v : JSON.stringify(input)).replace(/\s+/g, ' ');
 }
 
 function handle(ev) {
-  const parent = ev.parent_tool_use_id || null;
-  const content = (ev.message && Array.isArray(ev.message.content)) ? ev.message.content : [];
+  const agentId = ev.parent_tool_use_id || 'root';
+  const agent = S.nodes.get(agentId) || S.nodes.get('root');
+  const msg = ev.message || {};
+  const content = Array.isArray(msg.content) ? msg.content : [];
 
   if (ev.type === 'system' && ev.subtype === 'init') {
-    nodes.root._detail.append(el('div', 'summary', `modelo ${ev.model || ''} · cwd ${ev.cwd}`));
+    S.nodes.get('root').model = ev.model; S.cwd = ev.cwd;
   }
 
   if (ev.type === 'assistant') {
+    // Tokens: el mismo mensaje llega una vez por bloque, contamos por id
+    const u = msg.usage;
+    if (u) {
+      agent.ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+      if (msg.id && !S.seenMsg.has(msg.id)) { S.seenMsg.add(msg.id); S.outTok += u.output_tokens || 0; }
+    }
     for (const b of content) {
-      if (b.type === 'text' && b.text.trim()) {
-        containerFor(parent).append(el('div', 'text', b.text));
-      }
+      if (b.type === 'thinking') say(agent, b.thinking && b.thinking.trim() ? b.thinking : 'pensando…', true);
+      if (b.type === 'text' && b.text.trim()) { say(agent, b.text); agent.texts.push(b.text); }
       if (b.type === 'tool_use') {
         const isAgent = b.name === 'Agent' || b.name === 'Task';
-        const label = isAgent ? `${b.input.subagent_type || 'agente'}` : b.name;
-        const n = makeNode(isAgent ? 'agent' : 'tool', label, summarize(b.name, b.input));
-        if (!isAgent) n._detail.append(el('pre', null, JSON.stringify(b.input, null, 2)));
-        else if (b.input.prompt) n._detail.append(el('div', 'summary', 'Encargo: ' + b.input.prompt.slice(0, 300)));
-        nodes[b.id] = n;
-        containerFor(parent).append(n);
-        counts[isAgent ? 'subagentes' : 'herramientas'] = (counts[isAgent ? 'subagentes' : 'herramientas'] || 0) + 1;
-        stat();
+        addNode(b.id, isAgent ? 'agent' : 'tool', agent.id, {
+          name: b.name, input: b.input,
+          label: isAgent ? (b.input && b.input.subagent_type) || 'subagente' : b.name,
+          summary: isAgent ? (b.input && b.input.description) || summarize(b.input) : summarize(b.input),
+          prompt: isAgent && b.input ? b.input.prompt : null,
+        });
+        agent.toolCount++;
+        isAgent ? S.agents++ : S.tools++;
       }
     }
   }
 
   if (ev.type === 'user') {
-    for (const b of content) {
-      if (b.type === 'tool_result') finish(b.tool_use_id, b.is_error, b.content);
-    }
+    for (const b of content) if (b.type === 'tool_result') finish(b.tool_use_id, b.is_error, b.content);
   }
 
   if (ev.type === 'result') {
-    finish('root', ev.is_error);
-    if (ev.result) nodes.root._children.append(el('div', 'text final', ev.result));
-    counts['coste'] = '$' + (ev.total_cost_usd || 0).toFixed(4);
-    counts['turnos'] = ev.num_turns;
-    stat();
+    S.cost = ev.total_cost_usd; S.turns = ev.num_turns;
+    const root = S.nodes.get('root');
+    root.result = ev.result || ''; root.status = ev.is_error ? 'error' : 'done'; root.end = performance.now();
+    S.running = false; S.tEnd = performance.now();
+    if (ev.result) openPanel(root);
   }
 
-  if (ev.type === 'viewer_log' || ev.type === 'viewer_error') {
-    containerFor(null).append(el('div', 'log', ev.text || ev.error));
+  if (ev.type === 'viewer_log' || ev.type === 'viewer_error') say(S.nodes.get('root'), ev.text || ev.error);
+  if (ev.type === 'viewer_done') { S.running = false; if (!S.tEnd) S.tEnd = performance.now(); }
+
+  treeHandle(ev);
+  renderStats();
+}
+
+function finish(id, isError, content) {
+  const n = S.nodes.get(id); if (!n) return;
+  n.status = isError ? 'error' : 'done'; n.end = performance.now();
+  n.result = Array.isArray(content) ? content.map(c => c.text || '').join('\n') : String(content != null ? content : '');
+  // partícula de vuelta: el resultado regresa al agente que la pidió
+  S.particles.push({ from: n.id, to: n.parent, t: 0, speed: 1.4, color: isError ? COL.err : COL.ok, size: 4 });
+  if (openNode === n) openPanel(n);
+}
+
+function say(agent, text, thinking) {
+  agent.bubble = text.replace(/\s+/g, ' ').trim();
+  agent.bubbleThinking = !!thinking;
+  agent.bubbleT = performance.now();
+}
+
+// ======================================================================
+// Nodos y física
+// ======================================================================
+let ctx;  // canvas 2d
+function addNode(id, kind, parentId, props) {
+  const p = parentId ? S.nodes.get(parentId) : null;
+  let x = 0, y = 0;
+  if (p) {
+    const gp = p.parent ? S.nodes.get(p.parent) : null;
+    const base = gp ? Math.atan2(p.y - gp.y, p.x - gp.x) : Math.random() * TAU;
+    const a = base + (Math.random() - .5) * (gp ? 1.8 : TAU);
+    x = p.x + Math.cos(a) * 30; y = p.y + Math.sin(a) * 30;
   }
-  if (ev.type === 'viewer_done') stop();
+  const n = Object.assign({
+    id, kind, parent: parentId, x, y, vx: 0, vy: 0, status: 'run',
+    born: performance.now(), start: performance.now(), end: null,
+    ctx: 0, toolCount: 0, texts: [], bubble: null, bubbleT: 0, emit: 0,
+  }, props);
+  if (kind === 'tool') {
+    ctx.font = `12px ${MONO}`;
+    const full = `${n.name}: ${n.summary}`;
+    n.text = fit(full, 230);
+    n.w = Math.ceil(ctx.measureText(n.text).width) + 26; n.h = 30;
+    n.box = [-n.w / 2, -n.h / 2, n.w, n.h];
+  } else {
+    n.r = id === 'root' ? 42 : 34;
+    n.box = [-80, -n.r - 14, 160, n.r * 2 + 74];
+  }
+  S.nodes.set(id, n);
+  return n;
 }
 
-function stop() {
-  if (es) { es.close(); es = null; }
-  if (nodes.root && !nodes.root.classList.contains('done')) nodes.root.classList.add('done');
-  $('#btn').textContent = 'Ejecutar'; $('#btn').classList.remove('stop');
+function fit(str, maxW) {
+  if (ctx.measureText(str).width <= maxW) return str;
+  let lo = 0, hi = str.length;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; ctx.measureText(str.slice(0, m) + '…').width <= maxW ? lo = m : hi = m - 1; }
+  return str.slice(0, lo) + '…';
 }
 
-$('#f').onsubmit = e => {
-  e.preventDefault();
-  if (es) return stop();  // el botón hace de "Detener"
-  const prompt = $('#prompt').value.trim();
-  if (!prompt) return;
-  nodes = {}; counts = {}; stat();
-  const root = makeNode('agent', 'principal', prompt);
-  nodes.root = root;
-  $('#tree').replaceChildren(root);
-  $('#btn').textContent = 'Detener'; $('#btn').classList.add('stop');
-  es = new EventSource('/run?prompt=' + encodeURIComponent(prompt));
-  es.onmessage = m => handle(JSON.parse(m.data));
-  es.onerror = () => stop();
-};
-$('#prompt').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#f').requestSubmit();
+function physics() {
+  const arr = [...S.nodes.values()];
+  for (const n of arr) { n.fx = 0; n.fy = 0; }
+  // resortes hijo ↔ padre
+  for (const n of arr) {
+    if (!n.parent) continue;
+    const p = S.nodes.get(n.parent);
+    const dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy) || .01;
+    const rest = n.kind === 'agent' ? 420 : 175 + Math.min(p.toolCount, 30) * 4;
+    const f = (d - rest) * .02;
+    n.fx -= dx / d * f; n.fy -= dy / d * f;
+    p.fx += dx / d * f * .25; p.fy += dy / d * f * .25;
+    // las herramientas de un subagente se abren hacia afuera, lejos de su abuelo
+    if (n.kind === 'tool' && p.parent) {
+      const gp = S.nodes.get(p.parent), ux = p.x - gp.x, uy = p.y - gp.y, ud = Math.hypot(ux, uy) || 1;
+      n.fx += ux / ud * .9; n.fy += uy / ud * .9;
+    }
+  }
+  // repulsión + separación de cajas
+  for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
+    const a = arr[i], b = arr[j];
+    let dx = b.x - a.x, dy = b.y - a.y; const d2 = dx * dx + dy * dy + .01, d = Math.sqrt(d2);
+    if (d < 700) { const f = Math.min(3, 2600 / d2); a.fx -= dx / d * f; a.fy -= dy / d * f; b.fx += dx / d * f; b.fy += dy / d * f; }
+    const pad = 10;
+    const ox = Math.min(a.x + a.box[0] + a.box[2], b.x + b.box[0] + b.box[2]) - Math.max(a.x + a.box[0], b.x + b.box[0]) + pad;
+    const oy = Math.min(a.y + a.box[1] + a.box[3], b.y + b.box[1] + b.box[3]) - Math.max(a.y + a.box[1], b.y + b.box[1]) + pad;
+    if (ox > 0 && oy > 0) {
+      if (ox < oy) { const s = (dx >= 0 ? 1 : -1) * ox * .25; a.fx -= s; b.fx += s; }
+      else { const s = (dy >= 0 ? 1 : -1) * oy * .25; a.fy -= s; b.fy += s; }
+    }
+  }
+  for (const n of arr) {
+    if (n.id === 'root') { n.x = 0; n.y = 0; continue; }
+    n.vx = (n.vx + n.fx) * .8; n.vy = (n.vy + n.fy) * .8;
+    const v = Math.hypot(n.vx, n.vy); if (v > 40) { n.vx *= 40 / v; n.vy *= 40 / v; }
+    n.x += n.vx; n.y += n.vy;
+  }
+}
+
+// ======================================================================
+// Cámara
+// ======================================================================
+const cam = { x: 0, y: 0, s: 1 };
+let follow = true, W = 0, H = 0, dpr = 1;
+const toWorld = (sx, sy) => [(sx - W / 2) / cam.s + cam.x, (sy - H / 2) / cam.s + cam.y];
+
+function autoFit() {
+  if (!follow || !S) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of S.nodes.values()) {
+    x0 = Math.min(x0, n.x + n.box[0]); y0 = Math.min(y0, n.y + n.box[1] - 50);
+    x1 = Math.max(x1, n.x + n.box[0] + n.box[2]); y1 = Math.max(y1, n.y + n.box[1] + n.box[3]);
+  }
+  const availH = H - 200, availW = W - ((openNode && W > 900) ? 460 : 40);
+  const s = Math.max(.2, Math.min(1.15, availW / (x1 - x0 + 80), availH / (y1 - y0 + 80)));
+  const cx = (x0 + x1) / 2 + ((openNode && W > 900) ? 220 / s : 0), cy = (y0 + y1) / 2 + 20 / s;
+  cam.s += (s - cam.s) * .08; cam.x += (cx - cam.x) * .08; cam.y += (cy - cam.y) * .08;
+}
+
+// ======================================================================
+// Dibujo
+// ======================================================================
+const stars = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), z: .2 + Math.random() * .8, p: Math.random() * TAU }));
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  const c = $('#graph'); W = c.clientWidth; H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr;
+}
+
+const easeBack = t => { const c = 1.7; t = Math.min(1, Math.max(0, t)) - 1; return 1 + (c + 1) * t * t * t + c * t * t; };
+const nodeColor = n => n.status === 'error' ? COL.err : n.kind === 'tool' ? (n.status === 'done' ? COL.ok : COL.tool) : n.id === 'root' ? COL.root : COL.sub;
+
+function curve(a, b) {
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y;
+  return [a.x, a.y, mx - dy * .12, my + dx * .12, b.x, b.y];
+}
+function bez(c, t) {
+  const u = 1 - t;
+  return [u * u * c[0] + 2 * u * t * c[2] + t * t * c[4], u * u * c[1] + 2 * u * t * c[3] + t * t * c[5]];
+}
+
+function draw(now) {
+  const g = ctx;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // fondo
+  const bg = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * .75);
+  bg.addColorStop(0, '#0d1428'); bg.addColorStop(1, '#05070f');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  for (const s of stars) {
+    const x = ((s.x * W - cam.x * s.z * .08) % W + W) % W, y = ((s.y * H - cam.y * s.z * .08) % H + H) % H;
+    g.globalAlpha = (.25 + .35 * Math.sin(now / 900 + s.p)) * s.z;
+    g.fillStyle = '#9fb6e8'; g.fillRect(x, y, 1.3 * s.z, 1.3 * s.z);
+  }
+  g.globalAlpha = 1;
+  if (!S) return;
+
+  g.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (W / 2 - cam.x * cam.s), dpr * (H / 2 - cam.y * cam.s));
+  const nodes = [...S.nodes.values()];
+
+  // conexiones
+  for (const n of nodes) {
+    if (!n.parent) continue;
+    const p = S.nodes.get(n.parent), c = curve(p, n), col = nodeColor(n);
+    const age = (now - n.born) / 400;
+    g.save();
+    g.globalAlpha = n.status === 'run' ? .75 : .3;
+    g.strokeStyle = col; g.lineWidth = n.kind === 'agent' ? 2 : 1.2;
+    if (n.status === 'run') { g.setLineDash([6, 8]); g.lineDashOffset = -now / 30; }
+    g.beginPath(); g.moveTo(c[0], c[1]);
+    if (age < 1) { // la línea "crece" hacia el hijo
+      const steps = 20, k = Math.max(0, age);
+      for (let i = 1; i <= steps * k; i++) { const q = bez(c, i / steps); g.lineTo(q[0], q[1]); }
+    } else g.quadraticCurveTo(c[2], c[3], c[4], c[5]);
+    g.stroke(); g.restore();
+    // partículas de ida mientras corre
+    if (n.status === 'run' && (n.emit += 16) > (n.kind === 'agent' ? 260 : 420)) {
+      n.emit = 0; S.particles.push({ from: p.id, to: n.id, t: 0, speed: .9, color: col, size: 2.5 });
+    }
+  }
+
+  // partículas
+  g.save(); g.globalCompositeOperation = 'lighter';
+  S.particles = S.particles.filter(pt => {
+    const a = S.nodes.get(pt.from), b = S.nodes.get(pt.to); if (!a || !b) return false;
+    pt.t += .012 * pt.speed; if (pt.t >= 1) return false;
+    const [x, y] = bez(curve(a, b), pt.t);
+    const gr = g.createRadialGradient(x, y, 0, x, y, pt.size * 4);
+    gr.addColorStop(0, pt.color); gr.addColorStop(1, 'transparent');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, pt.size * 4, 0, TAU); g.fill();
+    return true;
+  });
+  g.restore();
+
+  // herramientas primero, agentes encima
+  for (const n of nodes) if (n.kind === 'tool') drawTool(g, n, now);
+  for (const n of nodes) if (n.kind === 'agent') drawAgent(g, n, now);
+  for (const n of nodes) if (n.kind === 'agent') drawBubble(g, n, now);
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+function drawTool(g, n, now) {
+  const s = easeBack((now - n.born) / 450), col = nodeColor(n);
+  g.save(); g.translate(n.x, n.y); g.scale(s, s);
+  g.globalAlpha = n.status === 'run' ? 1 : .8;
+  if (n.status === 'run') { g.shadowColor = col; g.shadowBlur = 10 + 6 * Math.sin(now / 200); }
+  roundRect(g, -n.w / 2, -n.h / 2, n.w, n.h, 7);
+  g.fillStyle = 'rgba(9,13,26,.92)'; g.fill();
+  g.lineWidth = hover === n ? 2 : 1.2; g.strokeStyle = hover === n ? '#fff' : col; g.stroke();
+  g.shadowBlur = 0;
+  g.font = `12px ${MONO}`; g.textBaseline = 'middle';
+  const name = n.name + ':', nw = g.measureText(name).width;
+  g.fillStyle = col; g.fillText(name, -n.w / 2 + 12, 1);
+  g.fillStyle = COL.text; g.globalAlpha *= .85; g.fillText(n.text.slice(name.length), -n.w / 2 + 12 + nw, 1);
+  g.restore();
+}
+
+function hexPath(g, r) {
+  g.beginPath();
+  for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + k * Math.PI / 3; g[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+  g.closePath();
+}
+
+function drawAgent(g, n, now) {
+  const s = easeBack((now - n.born) / 600), col = n.id === 'root' ? COL.root : COL.sub, r = n.r;
+  const running = n.status === 'run';
+  g.save(); g.translate(n.x, n.y); g.scale(s, s);
+
+  // halo
+  const halo = g.createRadialGradient(0, 0, r * .5, 0, 0, r * 2.6);
+  halo.addColorStop(0, col + (running ? '40' : '22')); halo.addColorStop(1, 'transparent');
+  g.fillStyle = halo; g.beginPath(); g.arc(0, 0, r * 2.6, 0, TAU); g.fill();
+
+  // anillo giratorio y órbitas mientras trabaja
+  if (running) {
+    g.save(); g.rotate(now / 1400);
+    g.strokeStyle = col; g.globalAlpha = .55; g.lineWidth = 1.5; g.setLineDash([3, 9]);
+    g.beginPath(); g.arc(0, 0, r + 16, 0, TAU); g.stroke(); g.restore();
+    for (let k = 0; k < 3; k++) {
+      const a = now / 700 + k * TAU / 3;
+      g.fillStyle = col; g.beginPath(); g.arc(Math.cos(a) * (r + 16), Math.sin(a) * (r + 16), 2.5, 0, TAU); g.fill();
+    }
+  }
+
+  // hexágono
+  g.shadowColor = col; g.shadowBlur = running ? 22 + 8 * Math.sin(now / 300) : 10;
+  hexPath(g, r);
+  const fill = g.createRadialGradient(0, -r * .3, 2, 0, 0, r);
+  fill.addColorStop(0, '#1b2a52'); fill.addColorStop(1, '#0a1022');
+  g.fillStyle = fill; g.fill();
+  g.lineWidth = hover === n ? 3.5 : 2.5; g.strokeStyle = hover === n ? '#fff' : col; g.stroke();
+  g.shadowBlur = 0;
+
+  // chispa central
+  g.save(); g.rotate(running ? now / 1800 : 0); g.strokeStyle = col; g.lineWidth = 2; g.lineCap = 'round';
+  for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.beginPath(); g.moveTo(Math.cos(a) * 3, Math.sin(a) * 3); g.lineTo(Math.cos(a) * r * .38, Math.sin(a) * r * .38); g.stroke(); }
+  g.restore();
+
+  // estado terminado
+  if (!running) {
+    const ok = n.status !== 'error';
+    g.fillStyle = ok ? COL.ok : COL.err; g.beginPath(); g.arc(r * .72, -r * .72, 8, 0, TAU); g.fill();
+    g.strokeStyle = '#05070f'; g.lineWidth = 2; g.beginPath();
+    if (ok) { g.moveTo(r * .72 - 4, -r * .72); g.lineTo(r * .72 - 1, -r * .72 + 3); g.lineTo(r * .72 + 4, -r * .72 - 3); }
+    else { g.moveTo(r * .72 - 3, -r * .72 - 3); g.lineTo(r * .72 + 3, -r * .72 + 3); g.moveTo(r * .72 + 3, -r * .72 - 3); g.lineTo(r * .72 - 3, -r * .72 + 3); }
+    g.stroke();
+  }
+
+  // etiquetas
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  g.font = `600 13px ${MONO}`; g.fillStyle = col; g.fillText(n.label, 0, r + 12);
+  g.font = `11px ${MONO}`; g.fillStyle = COL.text; g.globalAlpha = .8;
+  g.fillText(fit(n.summary || '', 150), 0, r + 30);
+  // barra de contexto (1M tokens)
+  const bw = 100, frac = Math.min(1, n.ctx / 1e6);
+  g.globalAlpha = 1; g.fillStyle = '#18213b'; g.fillRect(-bw / 2, r + 48, bw, 4);
+  g.fillStyle = col; g.fillRect(-bw / 2, r + 48, Math.max(frac * bw, n.ctx ? 2 : 0), 4);
+  const secs = ((n.end || performance.now()) - n.start) / 1000;
+  g.font = `10px ${MONO}`; g.fillStyle = COL.muted;
+  g.fillText(`${fmtK(n.ctx)} ctx · ${n.toolCount} tools · ${secs.toFixed(1)}s`, 0, r + 57);
+  g.restore();
+}
+
+function drawBubble(g, n, now) {
+  if (!n.bubble) return;
+  const age = (now - n.bubbleT) / 1000, life = n.bubbleThinking ? 3 : 6;
+  if (age > life) return;
+  const a = Math.min(1, age * 4) * Math.min(1, (life - age) * 1.5);
+  g.save(); g.globalAlpha = a; g.font = `12px ${MONO}`;
+  const txt = fit((n.bubbleThinking ? '💭 ' : '') + n.bubble, 260), w = g.measureText(txt).width + 22;
+  const x = n.x - w / 2, y = n.y - n.r - 58;
+  roundRect(g, x, y, w, 28, 14);
+  g.fillStyle = 'rgba(20,28,52,.95)'; g.fill(); g.strokeStyle = n.id === 'root' ? COL.root : COL.sub; g.lineWidth = 1; g.stroke();
+  g.beginPath(); g.moveTo(n.x - 6, y + 28); g.lineTo(n.x, y + 36); g.lineTo(n.x + 6, y + 28); g.fill();
+  g.fillStyle = COL.text; g.textBaseline = 'middle'; g.fillText(txt, x + 11, y + 14.5);
+  g.restore();
+}
+
+const fmtK = v => v >= 1000 ? (v / 1000).toFixed(v >= 1e5 ? 0 : 1) + 'k' : String(v || 0);
+
+function loop() {
+  const now = performance.now();  // mismo reloj que n.born
+  if (S) { for (let i = 0; i < 4; i++) physics(); autoFit(); }
+  draw(now);
+  if (S && S.running) renderStats();
+  requestAnimationFrame(loop);
+}
+
+// ======================================================================
+// Interacción: arrastrar, zoom, clic
+// ======================================================================
+let hover = null, openNode = null, drag = null;
+
+function hit(sx, sy) {
+  if (!S) return null;
+  const [x, y] = toWorld(sx, sy);
+  const all = [...S.nodes.values()];
+  const list = all.filter(n => n.kind === 'agent').concat(all.filter(n => n.kind === 'tool'));  // agentes encima
+  for (const n of list) {
+    if (n.kind === 'agent' ? Math.hypot(x - n.x, y - n.y) < n.r + 6
+        : Math.abs(x - n.x) < n.w / 2 && Math.abs(y - n.y) < n.h / 2) return n;
+  }
+  return null;
+}
+
+const cv = $('#graph');
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; follow = false; cv.classList.add('drag'); }
+    cam.x -= dx / cam.s; cam.y -= dy / cam.s; drag.x = e.clientX; drag.y = e.clientY;
+  } else { hover = hit(e.clientX, e.clientY); cv.style.cursor = hover ? 'pointer' : ''; }
 });
+cv.addEventListener('pointerup', e => {
+  cv.classList.remove('drag');
+  if (drag && !drag.moved) { const n = hit(e.clientX, e.clientY); n ? openPanel(n) : closePanel(); }
+  drag = null;
+});
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); follow = false;
+  const [wx, wy] = toWorld(e.clientX, e.clientY);
+  cam.s = Math.max(.15, Math.min(3, cam.s * Math.exp(-e.deltaY * .0015)));
+  cam.x = wx - (e.clientX - W / 2) / cam.s; cam.y = wy - (e.clientY - H / 2) / cam.s;
+}, { passive: false });
+
+// ======================================================================
+// Panel de detalle
+// ======================================================================
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function openPanel(n) {
+  openNode = n;
+  const b = $('#pbody'); b.replaceChildren();
+  const secs = (((n.end || performance.now()) - n.start) / 1000).toFixed(1);
+  const st = { run: 'en curso', done: 'terminado', error: 'error' }[n.status];
+  b.append(el('h2', null, n.kind === 'tool' ? n.name : n.label));
+  b.append(el('div', 'sub', `${st} · ${secs}s` + (n.kind === 'agent' ? ` · ${fmtK(n.ctx)} tokens de contexto · ${n.toolCount} herramientas` : '')
+    + (n.model ? ` · ${n.model}` : '')));
+  if (n.kind === 'agent') {
+    if (n.prompt) { b.append(el('h3', null, n.id === 'root' ? 'Prompt' : 'Encargo')); b.append(el('div', 'txt', n.prompt)); }
+    if (n.result) { b.append(el('h3', null, 'Respuesta final')); b.append(el('div', 'txt', n.result)); }
+    else if (n.texts.length) { b.append(el('h3', null, 'Mensajes')); n.texts.forEach(t => b.append(el('div', 'txt', t))); }
+  } else {
+    b.append(el('h3', null, 'Entrada')); b.append(el('pre', 'mono', JSON.stringify(n.input, null, 2)));
+    if (n.result != null) { b.append(el('h3', null, n.status === 'error' ? 'Error' : 'Resultado')); b.append(el('pre', 'mono', n.result.slice(0, 8000))); }
+  }
+  $('#panel').classList.add('open');
+}
+function closePanel() { openNode = null; $('#panel').classList.remove('open'); }
+$('#close').onclick = closePanel;
+
+// ======================================================================
+// Vista árbol (la versión 0.1)
+// ======================================================================
+let T = {};
+function treeReset(prompt) {
+  T = { root: tnode('agent', 'principal', prompt) };
+  $('#tree').replaceChildren(T.root);
+}
+function tnode(kind, label, summary) {
+  const n = el('div', 'tnode ' + kind), row = el('div', 'trow');
+  row.append(el('span', 'dot'), el('span', 'badge', label), el('span', 'tsum', summary || ''));
+  const time = el('span', 'ttime'); row.append(time);
+  const detail = el('div', 'tdetail' + (kind === 'tool' ? ' collapsed' : '')), children = el('div', 'tchildren');
+  row.onclick = () => { children.classList.toggle('collapsed'); if (kind === 'tool') detail.classList.toggle('collapsed'); };
+  n.append(row, detail, children);
+  Object.assign(n, { _time: time, _detail: detail, _children: children, _start: performance.now() });
+  return n;
+}
+const tbox = pid => (pid && T[pid]) ? T[pid]._children : T.root._children;
+function tfinish(id, isError, content) {
+  const n = T[id]; if (!n) return;
+  n.classList.add(isError ? 'error' : 'done');
+  n._time.textContent = ((performance.now() - n._start) / 1000).toFixed(1) + 's';
+  if (content != null && !n.classList.contains('agent')) {
+    const txt = Array.isArray(content) ? content.map(c => c.text || '').join('\n') : String(content);
+    n._detail.append(el('pre', 'mono', txt.slice(0, 4000)));
+  }
+}
+function treeHandle(ev) {
+  const parent = ev.parent_tool_use_id || null;
+  const content = (ev.message && Array.isArray(ev.message.content)) ? ev.message.content : [];
+  if (ev.type === 'assistant') for (const b of content) {
+    if (b.type === 'text' && b.text.trim()) tbox(parent).append(el('div', 'txt', b.text));
+    if (b.type === 'tool_use') {
+      const isAgent = b.name === 'Agent' || b.name === 'Task';
+      const n = tnode(isAgent ? 'agent' : 'tool', isAgent ? (b.input.subagent_type || 'agente') : b.name, summarize(b.input));
+      if (!isAgent) n._detail.append(el('pre', 'mono', JSON.stringify(b.input, null, 2)));
+      T[b.id] = n; tbox(parent).append(n);
+    }
+  }
+  if (ev.type === 'user') for (const b of content) if (b.type === 'tool_result') tfinish(b.tool_use_id, b.is_error, b.content);
+  if (ev.type === 'result') { tfinish('root', ev.is_error); if (ev.result) T.root._children.append(el('div', 'txt final', ev.result)); }
+  if (ev.type === 'viewer_log' || ev.type === 'viewer_error') tbox(null).append(el('div', 'log mono', ev.text || ev.error));
+}
+
+// ======================================================================
+// Estadísticas
+// ======================================================================
+function renderStats() {
+  if (!S) return;
+  const secs = (((S.tEnd || performance.now()) - S.t0) / 1000).toFixed(1);
+  const parts = [
+    `<span><b>${S.agents}</b> subagentes</span>`,
+    `<span><b>${S.tools}</b> herramientas</span>`,
+    `<span><b>${fmtK(S.outTok)}</b> tokens generados</span>`,
+    `<span><b>${secs}s</b></span>`,
+  ];
+  if (S.cost != null) parts.push(`<span class="cost">$${S.cost.toFixed(4)}</span>`);
+  if (S.turns != null) parts.push(`<span>${S.turns} turnos</span>`);
+  $('#stats').innerHTML = parts.join('');
+}
+
+// ======================================================================
+// Ejecutar en vivo, repetir, guardar y abrir
+// ======================================================================
+function setRunning(on) {
+  $('#run').textContent = on ? 'Detener' : 'Ejecutar';
+  $('#run').classList.toggle('stop', on);
+  $('#replay').disabled = on || !rec;
+  $('#save').disabled = on || !rec;
+}
+
+function stopAll() {
+  if (es) { es.close(); es = null; }
+  if (replayTimer) { clearTimeout(replayTimer); replayTimer = null; }
+  if (S) S.running = false;
+  setRunning(false);
+}
+
+$('#bar').onsubmit = e => {
+  e.preventDefault();
+  if (es || replayTimer) return stopAll();
+  const prompt = $('#prompt').value.trim(); if (!prompt) return;
+  resetState(prompt);
+  rec = { prompt, events: [] };
+  const t0 = performance.now();
+  setRunning(true);
+  es = new EventSource('/run?prompt=' + encodeURIComponent(prompt));
+  es.onmessage = m => {
+    const ev = JSON.parse(m.data);
+    rec.events.push({ t: performance.now() - t0, ev });
+    handle(ev);
+    if (ev.type === 'viewer_done') stopAll();
+  };
+  es.onerror = () => stopAll();  // evita que EventSource se reconecte y relance el prompt
+};
+$('#prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#bar').requestSubmit(); });
+
+function replay() {
+  if (!rec || !rec.events.length) return;
+  stopAll(); resetState(rec.prompt); setRunning(true);
+  const speed = +$('#speed').value; let i = 0;
+  const step = () => {
+    const cur = rec.events[i]; handle(cur.ev); i++;
+    if (i >= rec.events.length) { replayTimer = null; S.running = false; setRunning(false); return; }
+    replayTimer = setTimeout(step, Math.min(4000, (rec.events[i].t - cur.t) / speed));
+  };
+  replayTimer = setTimeout(step, 400);
+}
+$('#replay').onclick = replay;
+
+$('#save').onclick = () => {
+  const lines = [JSON.stringify({ type: 'viewer_meta', prompt: rec.prompt })]
+    .concat(rec.events.map(r => JSON.stringify(Object.assign({ _t: Math.round(r.t) }, r.ev))));
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'application/x-ndjson' }));
+  a.download = 'claude-run-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.jsonl'; a.click();
+};
+$('#open').onclick = () => $('#file').click();
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const lines = (await f.text()).split('\n').filter(l => l.trim());
+  let prompt = f.name; const events = [];
+  lines.forEach((l, i) => {
+    try {
+      const ev = JSON.parse(l);
+      if (ev.type === 'viewer_meta') { prompt = ev.prompt; return; }
+      events.push({ t: ev._t != null ? ev._t : i * 250, ev });
+    } catch (_) { /* línea no JSON */ }
+  });
+  rec = { prompt, events }; e.target.value = '';
+  replay();
+};
+
+// ======================================================================
+// Vistas y arranque
+// ======================================================================
+$('#vGraph').onclick = () => { document.body.classList.remove('tree'); $('#vGraph').classList.add('on'); $('#vTree').classList.remove('on'); };
+$('#vTree').onclick = () => { document.body.classList.add('tree'); $('#vTree').classList.add('on'); $('#vGraph').classList.remove('on'); };
+$('#fit').onclick = () => { follow = true; };
+
+ctx = $('#graph').getContext('2d');
+window.addEventListener('resize', resize);
+resize();
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>

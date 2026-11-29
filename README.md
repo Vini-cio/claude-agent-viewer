@@ -1,6 +1,10 @@
 # Claude Agent Viewer
 
-Live, in-browser view of what [Claude Code](https://code.claude.com) is doing: the main agent, the subagents it spawns, and every tool call they make, nested as a tree.
+Live, in-browser view of what [Claude Code](https://code.claude.com) is doing: the main agent, the subagents it spawns, and every tool call they make.
+
+- **Graph view:** animated node graph. Agents are glowing hexagons, tool calls are cards that spring out of the agent that made them, and particles travel along the connections (outgoing while a call runs, a green or red one back when it finishes). Drag to pan, scroll to zoom, click any node for its input, result or messages.
+- **Tree view:** the same run as a collapsible tree.
+- **Replay:** re-watch the last run like a video at 1×–8×, save it as `.jsonl`, and open saved runs later.
 
 *Visor en vivo, en el navegador, de lo que hace Claude Code: el agente principal, los subagentes que lanza y cada herramienta que usan. (Español abajo.)*
 
@@ -39,6 +43,8 @@ Each run uses your Claude Code account and costs real tokens. The server listens
 ---
 
 ## Español
+
+**Vistas:** grafo animado (agentes como hexágonos, herramientas como tarjetas, partículas en las conexiones) o árbol. Puedes repetir la última ejecución como video, guardarla en `.jsonl` y abrirla después.
 
 **Cómo funciona:** `server.py` ejecuta `claude -p` con salida `stream-json` y manda cada evento al navegador. La página agrupa los mensajes por `parent_tool_use_id` para saber qué pertenece a cada subagente.
 
