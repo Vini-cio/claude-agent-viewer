@@ -1,3 +1,5 @@
+<p align="center"><img src="images/icon.png" width="128" alt="Claude Agent Viewer logo"></p>
+
 # Claude Agent Viewer
 
 Watch what [Claude Code](https://code.claude.com) is doing, live: the main agent, the subagents it spawns, and every tool call they make. It runs as a VS Code extension, or standalone in a browser.

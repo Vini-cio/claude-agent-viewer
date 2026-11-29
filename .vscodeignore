@@ -2,3 +2,5 @@
 .gitignore
 *.vsix
 server.py
+images/icon.html
+images/icon-512.png

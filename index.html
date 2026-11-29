@@ -56,6 +56,16 @@
           text-align: center; pointer-events: none; max-width: 420px; padding: 0 16px; }
 
   /* ---------- panel de detalle ---------- */
+  #ask { position: fixed; left: 50%; transform: translateX(-50%); top: 56px; z-index: 4; display: none;
+         width: max-content; max-width: min(760px, calc(100% - 32px)); gap: 10px; align-items: flex-start;
+         padding: 8px 14px; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+         border-radius: 10px; cursor: pointer; box-shadow: 0 6px 24px rgba(0,0,0,.35); backdrop-filter: blur(8px); }
+  #ask.show { display: flex; }
+  #ask .who { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .6px; padding-top: 2px; flex: none; }
+  #ask .q { font-size: 13px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+            overflow: hidden; white-space: pre-wrap; word-break: break-word; }
+  #ask.open .q { display: block; max-height: 40vh; overflow: auto; }
+  body.tree #ask { display: none; }
   #panel { position: fixed; top: 56px; right: 12px; bottom: 90px; width: min(420px, calc(100% - 24px));
            z-index: 6; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
            padding: 14px; overflow: auto; transform: translateX(calc(100% + 24px)); transition: transform .25s;
@@ -118,6 +128,7 @@
   </div>
 </div>
 
+<div id="ask" title="Clic para ver tu mensaje completo"><span class="who">🧑 Tú</span><div class="q"></div></div>
 <div id="panel"><button class="btn x" id="close">✕</button><div id="pbody"></div></div>
 
 <form id="bar">
@@ -143,6 +154,15 @@ const VS = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;  
 let evNow = Date.now();   // hora del evento que se está procesando (real si viene del transcript)
 let pending = [];         // eventos en vivo que llegan mientras se repite una ejecución
 
+// Quita bloques que el editor agrega al mensaje (selección, archivo abierto, recordatorios)
+const cleanPrompt = t => String(t || '').replace(/<(ide_selection|ide_opened_file|system-reminder|pasted_content)[^>]*>[\s\S]*?<\/\1>/g, '').trim();
+function showAsk(text) {
+  const box = $('#ask');
+  if (!text) { box.classList.remove('show', 'open'); return; }
+  box.querySelector('.q').textContent = text; box.classList.remove('open'); box.classList.add('show');
+}
+$('#ask').onclick = () => $('#ask').classList.toggle('open');
+
 function resetState(prompt, t0) {
   S = {
     nodes: new Map(), fx: [], order: [], agentSeq: 0, seenMsg: new Set(),
@@ -150,7 +170,9 @@ function resetState(prompt, t0) {
     t0: t0 || Date.now(), tEnd: null, last: t0 || Date.now(), running: true, prompt, metas: new Map(),
   };
   evNow = t0 || Date.now();
-  addNode('root', 'agent', null, { label: 'principal', summary: prompt || 'sesión', prompt });
+  prompt = cleanPrompt(prompt);
+  addNode('root', 'agent', null, { label: 'Claude', summary: '', prompt });
+  showAsk(prompt);
   S.nodes.get('root').born -= 1000;  // sin animación de aparición
   follow = true;
   closePanel();
@@ -178,7 +200,7 @@ function handle(ev) {
     const owner = S.nodes.get(ev.parent_tool_use_id || 'root'); if (owner) owner.lastTs = evNow;
   }
   if (ev.type === 'viewer_prompt') {
-    const root = S.nodes.get('root'); root.prompt = root.summary = ev.prompt; say(root, ev.prompt);
+    const root = S.nodes.get('root'); root.prompt = cleanPrompt(ev.prompt); showAsk(root.prompt);
   }
   if (ev.type === 'viewer_title') { S.title = ev.title; $('#session').textContent = ev.title + ' ▾'; }
   if (ev.type === 'viewer_agent_meta') {
@@ -191,11 +213,12 @@ function handle(ev) {
   const content = Array.isArray(msg.content) ? msg.content : [];
 
   if (ev.type === 'system' && ev.subtype === 'init') {
-    S.nodes.get('root').model = ev.model; S.cwd = ev.cwd;
+    const root = S.nodes.get('root'); root.model = ev.model; root.summary = root.summary || ev.model || ''; S.cwd = ev.cwd;
   }
 
   if (ev.type === 'assistant') {
     // Tokens: el mismo mensaje llega una vez por bloque, contamos por id
+    if (msg.model && !agent.model) { agent.model = msg.model; if (agent.id === 'root') agent.summary = msg.model; }
     const u = msg.usage;
     if (u) {
       agent.ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
@@ -372,7 +395,7 @@ function autoFit(k) {
     x0 = Math.min(x0, a.tx - 200 * s); x1 = Math.max(x1, a.tx + 340 * s);
     y0 = Math.min(y0, a.ty - 175 * s); y1 = Math.max(y1, a.ty + 150 * s);
   }
-  const top = 56, bottom = (tl ? tl.h : 0) + (VS ? 0 : 84) + 10, panelW = (openNode && W > 900) ? 440 : 0;
+  const top = uiTop, bottom = (tl ? tl.h : 0) + (VS ? 0 : 84) + 10, panelW = (openNode && W > 900) ? 440 : 0;
   const s = Math.max(.25, Math.min(1.2, (W - panelW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
   const cx = (x0 + x1) / 2 + panelW / 2 / s, cy = (y0 + y1) / 2 - (top - bottom) / 2 / s;
   cam.s += (s - cam.s) * k; cam.x += (cx - cam.x) * k; cam.y += (cy - cam.y) * k;
@@ -488,6 +511,7 @@ function drawRobot(g, a, now) {
   g.globalAlpha = base;
   g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 44, 24 - fl * .6, 6, 0, 0, TAU); g.fill();
 
+  a.mouth = [a.x, a.y + sc * (fl - 8 - 22)];
   g.translate(0, fl - 8);
   const outline = hov ? '#ffffff' : col;
 
@@ -558,6 +582,8 @@ function drawFace(g, a, now, col, working, err, thinking, party) {
   a.lx = (a.lx || 0) + (tx - (a.lx || 0)) * .15; a.ly = (a.ly || 0) + (ty - (a.ly || 0)) * .15;
   if (now > a.blinkAt + 140) a.blinkAt = now + 1800 + Math.random() * 3500;
   const blink = now > a.blinkAt && now < a.blinkAt + 140, ey = -33 + a.ly;
+  const talking = a.bubble && !a.bubbleThinking && now - a.bubbleT < 2600;
+  const talk = () => { g.beginPath(); g.ellipse(0, -22, 4.5, 1 + Math.abs(Math.sin(now / 75)) * 3.5, 0, 0, TAU); g.fill(); };
   g.save(); g.shadowColor = col; g.shadowBlur = 8;
   g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2.6; g.lineCap = 'round';
   if (err) {
@@ -565,12 +591,13 @@ function drawFace(g, a, now, col, working, err, thinking, party) {
     g.beginPath(); g.arc(0, -19, 5, Math.PI * 1.15, Math.PI * 1.85); g.stroke();                                  // boca triste
   } else if (!working) {
     for (const ex of [-9, 9]) { g.beginPath(); g.arc(ex, ey + 3, 5, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }  // ojos felices ^ ^
-    g.beginPath(); g.arc(0, -26, party ? 6 : 5, Math.PI * .15, Math.PI * .85); g.stroke();                        // sonrisa
+    if (talking) talk(); else { g.beginPath(); g.arc(0, -26, party ? 6 : 5, Math.PI * .15, Math.PI * .85); g.stroke(); }  // sonrisa
     g.shadowBlur = 0; g.fillStyle = '#ff8fb1'; g.globalAlpha = .45;                                                // mejillas
     for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 15, -24, 3.5, 2, 0, 0, TAU); g.fill(); }
   } else {
     for (const ex of [-9, 9]) { roundRect(g, ex - 3.5 + a.lx, ey - 5, 7, blink ? 2 : 11, 3); g.fill(); }
     if (thinking) { g.beginPath(); g.arc(3, -21, 2.2, 0, TAU); g.stroke(); }                                         // boquita "o"
+    else if (talking) talk();
     else { g.beginPath(); g.moveTo(-4 + a.lx * .5, -21); g.lineTo(4 + a.lx * .5, -21); g.stroke(); }
   }
   g.restore();
@@ -611,7 +638,7 @@ function drawCards(g, a, now) {
   const shown = running.slice(-5), bob = Math.sin(now / 170 + a.phase) * 3;
   const hx = a.x + 30 * sc, hy = a.y - 22 * sc + bob;
   shown.forEach((t, i) => {
-    const sx = a.x + 50 * sc, sy = a.y - (66 + i * 38) * sc;
+    const sx = a.x + 50 * sc, sy = a.y - (104 + i * 38) * sc;
     const k = easeBack((now - t.born) / 450), x = hx + (sx - hx) * k, y = hy + (sy - hy) * k;
     g.font = `12.5px ${SANS}`;
     const secs = (clock() - t.start) / 1000, timeTxt = secs > 2 ? fmtDur(secs * 1000) : '';
@@ -636,24 +663,35 @@ function drawCards(g, a, now) {
   });
   if (running.length > shown.length) {
     g.font = `11px ${SANS}`; g.fillStyle = COL.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText(`+${running.length - shown.length} en curso`, a.x + 50 * sc, a.y - (66 + shown.length * 38) * sc + 15);
+    g.fillText(`+${running.length - shown.length} en curso`, a.x + 50 * sc, a.y - (104 + shown.length * 38) * sc + 15);
   }
 }
 
 // ---------- Globos de diálogo y de pensamiento ----------
+function wrap(g, text, maxW, maxLines) {
+  const words = text.split(' '), lines = []; let cur = '';
+  for (let i = 0; i < words.length; i++) {
+    const t = cur ? cur + ' ' + words[i] : words[i];
+    if (g.measureText(t).width <= maxW || !cur) { cur = t; continue; }
+    lines.push(cur); cur = words[i];
+    if (lines.length === maxLines - 1) { cur = words.slice(i).join(' '); break; }
+  }
+  lines.push(cur);
+  return lines.map(l => fit(l, maxW));
+}
+
 function drawBubble(g, a, now) {
   if (!a.bubble) return;
-  const age = (now - a.bubbleT) / 1000, life = a.bubbleThinking ? 4 : 7;
-  if (age > life) return;
-  const sc = scl(a), thinking = a.bubbleThinking;
-  const txt0 = thinking && a.bubble === 'pensando…' ? '' : a.bubble;
-  g.save(); g.globalAlpha = Math.min(1, age * 5) * Math.min(1, (life - age) * 1.5);
-  g.font = `12.5px ${SANS}`;
-  const txt = txt0 ? fit(txt0, 250) : '', w = txt ? g.measureText(txt).width + 26 : 58, h = 30;
-  const x = a.x - w / 2, y = a.y - 118 * sc - h, cx = a.x;
-  const k = easeBack(age / .35);
-  g.translate(cx, y + h); g.scale(k, k); g.translate(-cx, -(y + h));
+  const age = (now - a.bubbleT) / 1000, sc = scl(a), thinking = a.bubbleThinking;
+  g.save();
   if (thinking) {
+    // nube de pensamiento sobre la cabeza
+    const life = 4; if (age > life) { g.restore(); return; }
+    g.globalAlpha = Math.min(1, age * 5) * Math.min(1, (life - age) * 1.5);
+    g.font = `12.5px ${SANS}`;
+    const txt = a.bubble === 'pensando…' ? '' : fit(a.bubble, 230), w = txt ? g.measureText(txt).width + 26 : 58, h = 30;
+    const cx = a.x, x = cx - w / 2, y = a.y - 118 * sc - h, k = easeBack(age / .35);
+    g.translate(cx, y + h); g.scale(k, k); g.translate(-cx, -(y + h));
     g.fillStyle = 'rgba(32,42,74,.96)'; g.strokeStyle = a.color; g.lineWidth = 1.2;
     roundRect(g, x, y, w, h, 15); g.fill(); g.stroke();
     for (const [dx, dy, r] of [[-4, h + 5, 4], [-9, h + 13, 2.5]]) { g.beginPath(); g.arc(cx + dx, y + dy, r, 0, TAU); g.fill(); g.stroke(); }
@@ -661,12 +699,25 @@ function drawBubble(g, a, now) {
     else for (let i = 0; i < 3; i++) {  // puntitos que saltan
       g.fillStyle = COL.text; g.beginPath(); g.arc(x + 17 + i * 12, y + h / 2 - Math.max(0, Math.sin(now / 160 - i * .9)) * 4, 3, 0, TAU); g.fill();
     }
-  } else {
-    g.fillStyle = '#eef2fb';
-    roundRect(g, x, y, w, h, 10); g.fill();
-    g.beginPath(); g.moveTo(cx - 7, y + h - 1); g.lineTo(cx, y + h + 9); g.lineTo(cx + 7, y + h - 1); g.fill();
-    g.fillStyle = '#0b1020'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, x + 13, y + h / 2 + 1);
+    g.restore(); return;
   }
+  // globo de diálogo que sale de la boca; la última respuesta del principal se queda al terminar
+  const keep = a.id === 'root' && a.status !== 'run', life = Math.min(16, 6 + a.bubble.length / 25);
+  if (!keep && age > life) { g.restore(); return; }
+  g.globalAlpha = Math.min(1, age * 5) * (keep ? 1 : Math.min(1, (life - age) * 1.5));
+  g.font = `13px ${SANS}`;
+  const lines = wrap(g, a.bubble, 240, 3), lh = 17;
+  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 28, h = lines.length * lh + 16;
+  const [mx, my] = a.mouth || [a.x, a.y - 30 * sc];
+  const tipX = a.x - 27 * sc, rx = a.x - 44 * sc, x = rx - w, y = my - h / 2, k = easeBack(age / .35);
+  g.translate(tipX, my); g.scale(k, k); g.translate(-tipX, -my);
+  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12;
+  g.fillStyle = '#eef2fb'; roundRect(g, x, y, w, h, 13); g.fill(); g.shadowBlur = 0;
+  // colita hacia la boca
+  g.beginPath(); g.moveTo(rx - 2, my - 9); g.quadraticCurveTo(rx + 8, my - 3, tipX, my + 1); g.quadraticCurveTo(rx + 6, my + 5, rx - 2, my + 7); g.fill();
+  g.fillStyle = a.color; g.fillRect(x + 10, y + 8, 3, h - 16);  // marca de color del agente
+  g.fillStyle = '#0b1020'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, x + 19, y + 8 + lh / 2 + i * lh + 1));
   g.restore();
 }
 
@@ -811,10 +862,16 @@ function drawTooltip(g) {
   });
 }
 
-let statTick = 0, lastFrame = performance.now();
+let statTick = 0, lastFrame = performance.now(), uiTop = 56;
+function measureUi() {
+  const tb = $('#top').getBoundingClientRect().bottom, ask = $('#ask');
+  if (ask.style.top !== tb + 'px') ask.style.top = tb + 'px';
+  uiTop = ask.classList.contains('show') ? ask.getBoundingClientRect().bottom + 14 : tb + 8;
+}
 function loop() {
   const now = performance.now(), dt = Math.min(250, now - lastFrame); lastFrame = now;
   // suavizado por tiempo (no por cuadro): igual de rápido a 30 o 120 fps
+  measureUi();
   if (S) { layout(1 - Math.exp(-dt / 220)); autoFit(1 - Math.exp(-dt / 260)); }
   if (VS && S && !replayTimer) {
     const root = S.nodes.get('root'), active = Date.now() - S.last < 30000;
@@ -1078,7 +1135,7 @@ if (VS) {
     const m = e.data;
     if (m.type === 'session') {
       if (replayTimer) stopAll();
-      S = null; rec = null; pending = []; closePanel();
+      S = null; rec = null; pending = []; closePanel(); showAsk(null);
       $('#session').textContent = (m.title || 'Sesión') + (m.pinned ? ' 📌' : '') + ' ▾';
       $('#hint').style.display = ''; $('#stats').textContent = '';
     }
