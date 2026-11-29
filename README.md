@@ -1,6 +1,8 @@
 # Claude Agent Viewer
 
-Live, in-browser view of what [Claude Code](https://code.claude.com) is doing: the main agent, the subagents it spawns, and every tool call they make.
+Watch what [Claude Code](https://code.claude.com) is doing, live: the main agent, the subagents it spawns, and every tool call they make. It runs as a VS Code extension, or standalone in a browser.
+
+> Community project, not affiliated with or endorsed by Anthropic. "Claude" is a trademark of Anthropic.
 
 - **Scene view:** each agent is a small robot at its own station. It blinks, bobs while working, raises its arm when it calls a tool, and smiles when done. A running tool pops out of its hand as a card with an icon (📖 read, ✏️ edit, ⌨️ terminal, 🔎 search, 🌐 web…); when it finishes, the card flies back to a shelf of chips under the robot. Subagents beam in at their own station and send an ✉️ back to their parent when they finish. Drag to pan, scroll to zoom, click any robot, card or chip for details.
 - **Timeline:** a video-editor-style strip with one lane per agent and a block per tool call, with a live playhead.
@@ -9,6 +11,29 @@ Live, in-browser view of what [Claude Code](https://code.claude.com) is doing: t
 
 *Visor en vivo, en el navegador, de lo que hace Claude Code: el agente principal, los subagentes que lanza y cada herramienta que usan. (Español abajo.)*
 
+## Install
+
+**From GitHub (now):**
+
+1. Download `claude-agent-viewer-<version>.vsix` from the [latest release](https://github.com/Vini-cio/claude-agent-viewer/releases/latest).
+2. In VS Code, open the Extensions view, click **⋯ → Install from VSIX…** and pick the file. From a terminal you can run `code --install-extension claude-agent-viewer-<version>.vsix` instead.
+3. Reload the window (*Developer: Reload Window*).
+
+If you use VS Code profiles, install it in the profile you work in. In a terminal, add `--profile "<name>"`.
+
+**From source:**
+
+```bash
+git clone https://github.com/Vini-cio/claude-agent-viewer
+cd claude-agent-viewer
+npx @vscode/vsce package          # creates claude-agent-viewer-<version>.vsix
+code --install-extension claude-agent-viewer-*.vsix
+```
+
+There is no build step and there are no runtime dependencies: `extension.js`, `watcher.js` and `index.html` are plain JavaScript.
+
+A VS Code Marketplace listing is planned.
+
 ## VS Code extension (recommended)
 
 The extension opens the viewer in an editor tab and **listens to your existing Claude Code sessions**: the Claude Code chat in VS Code or `claude` in a terminal. There is no separate chat and nothing extra to run.
@@ -16,9 +41,8 @@ The extension opens the viewer in an editor tab and **listens to your existing C
 - Open it from the **Agentes** button in the status bar, or run *Claude Agent Viewer: Abrir visor de agentes* from the Command Palette.
 - By default it follows the most recently active session of the open workspace and shows the current turn: from your last prompt onward.
 - **Sesión…** picks another session, or goes back to following the latest one.
-- Each agent shows its last 6 tool calls in the graph; the tree view lists them all.
-
-Install from a release `.vsix`: `code --install-extension claude-agent-viewer-<version>.vsix`, or build one with `npx @vscode/vsce package`.
+- Hover anything for a tooltip; click it for details. File tools have an **Open in editor** button, edits show as a diff, and shell commands show as `$ command`.
+- The tree view lists every tool call.
 
 ### Where the data comes from
 
@@ -62,6 +86,8 @@ Each run uses your Claude Code account and costs real tokens. The server listens
 
 ## Español
 
+**Instalación:** descarga el `.vsix` del [último release](https://github.com/Vini-cio/claude-agent-viewer/releases/latest) y en VS Code ve a Extensiones → **⋯ → Install from VSIX…**. Luego recarga la ventana.
+
 **Extensión de VS Code (recomendada):** abre el visor en una pestaña y escucha tus sesiones de Claude Code (el chat de VS Code o la terminal) leyendo `~/.claude/projects`. Ábrela desde el botón **Agentes** de la barra de estado.
 
 **Vistas:** escena animada (cada agente es un robot; sus herramientas salen como tarjetas con icono y vuelven a su estante; los subagentes devuelven un sobre ✉️) con línea de tiempo tipo editor de video, o árbol. Puedes repetir la última ejecución como video, guardarla en `.jsonl` y abrirla después.
@@ -70,6 +96,10 @@ Each run uses your Claude Code account and costs real tokens. The server listens
 
 **Uso:** `python3 server.py --cwd /ruta/al/proyecto` y abre http://localhost:8765. Por defecto solo permite herramientas de lectura; amplíalas con `--allowed-tools`. Cada ejecución consume tokens de tu cuenta.
 
+## Contributing
+
+Issues and pull requests are welcome. To try a change, edit the files, run `npx @vscode/vsce package` and install the new `.vsix`. If you change `index.html`, you can also run `python3 server.py` and open it in a browser.
+
 ## License
 
-MIT
+MIT. Proyecto comunitario, sin afiliación con Anthropic.
