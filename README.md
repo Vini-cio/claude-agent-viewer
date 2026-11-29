@@ -2,7 +2,8 @@
 
 Live, in-browser view of what [Claude Code](https://code.claude.com) is doing: the main agent, the subagents it spawns, and every tool call they make.
 
-- **Graph view:** animated node graph. Agents are glowing hexagons, tool calls are cards that spring out of the agent that made them, and particles travel along the connections (outgoing while a call runs, a green or red one back when it finishes). Drag to pan, scroll to zoom, click any node for its input, result or messages.
+- **Scene view:** each agent is a small robot at its own station. It blinks, bobs while working, raises its arm when it calls a tool, and smiles when done. A running tool pops out of its hand as a card with an icon (📖 read, ✏️ edit, ⌨️ terminal, 🔎 search, 🌐 web…); when it finishes, the card flies back to a shelf of chips under the robot. Subagents beam in at their own station and send an ✉️ back to their parent when they finish. Drag to pan, scroll to zoom, click any robot, card or chip for details.
+- **Timeline:** a video-editor-style strip with one lane per agent and a block per tool call, with a live playhead.
 - **Tree view:** the same run as a collapsible tree.
 - **Replay:** re-watch the last run like a video at 1×–8×, save it as `.jsonl`, and open saved runs later.
 
@@ -63,7 +64,7 @@ Each run uses your Claude Code account and costs real tokens. The server listens
 
 **Extensión de VS Code (recomendada):** abre el visor en una pestaña y escucha tus sesiones de Claude Code (el chat de VS Code o la terminal) leyendo `~/.claude/projects`. Ábrela desde el botón **Agentes** de la barra de estado.
 
-**Vistas:** grafo animado (agentes como hexágonos, herramientas como tarjetas, partículas en las conexiones) o árbol. Puedes repetir la última ejecución como video, guardarla en `.jsonl` y abrirla después.
+**Vistas:** escena animada (cada agente es un robot; sus herramientas salen como tarjetas con icono y vuelven a su estante; los subagentes devuelven un sobre ✉️) con línea de tiempo tipo editor de video, o árbol. Puedes repetir la última ejecución como video, guardarla en `.jsonl` y abrirla después.
 
 **Cómo funciona:** `server.py` ejecuta `claude -p` con salida `stream-json` y manda cada evento al navegador. La página agrupa los mensajes por `parent_tool_use_id` para saber qué pertenece a cada subagente.
 

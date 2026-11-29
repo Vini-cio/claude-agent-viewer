@@ -93,7 +93,7 @@
 <body>
 <canvas id="graph"></canvas>
 <div id="tree"></div>
-<div id="hint">Escribe un prompt abajo y pulsa <b>Ejecutar</b>.<br>El agente principal aparece en el centro; cada subagente y herramienta brota de quien lo lanzó.</div>
+<div id="hint">Escribe un prompt abajo y pulsa <b>Ejecutar</b>.<br>Cada agente es un robot: verás qué herramienta usa, sus subagentes y cuándo te devuelven el resultado.</div>
 
 <div id="top">
   <h1><span>✳</span> Claude Agent Viewer</h1>
@@ -101,7 +101,7 @@
   <div class="grow"></div>
   <div class="btns">
     <button class="btn vsonly" id="session" title="Elegir otra sesión de Claude Code">Sesión…</button>
-    <button class="btn on" id="vGraph">Grafo</button>
+    <button class="btn on" id="vGraph">Escena</button>
     <button class="btn" id="vTree">Árbol</button>
     <button class="btn" id="fit" title="Volver a encuadrar todo">Centrar</button>
     <button class="btn" id="replay" disabled title="Repetir la última ejecución como video">▶ Repetir</button>
@@ -141,7 +141,7 @@ let pending = [];         // eventos en vivo que llegan mientras se repite una e
 
 function resetState(prompt, t0) {
   S = {
-    nodes: new Map(), particles: [], seenMsg: new Set(),
+    nodes: new Map(), fx: [], order: [], agentSeq: 0, seenMsg: new Set(),
     agents: 0, tools: 0, cost: null, turns: null, outTok: 0,
     t0: t0 || Date.now(), tEnd: null, last: t0 || Date.now(), running: true, prompt, metas: new Map(),
   };
@@ -209,7 +209,7 @@ function handle(ev) {
           prompt: isAgent && b.input ? b.input.prompt : null,
         });
         agent.toolCount++;
-        isAgent ? S.agents++ : (S.tools++, (agent.toolIds = agent.toolIds || []).push(b.id), trimTools(agent));
+        isAgent ? S.agents++ : (S.tools++, agent.toolIds.push(b.id));
       }
     }
   }
@@ -233,30 +233,64 @@ function handle(ev) {
   renderStats();
 }
 
+// ======================================================================
+// Escena: robots, herramientas que vuelan, sobres de resultado y línea de tiempo
+// ======================================================================
+const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+const SUBCOL = ['#b18cff', '#ff8a65', '#3fcf8e', '#f2b84b', '#56c7d6', '#ff7eb6'];
+const TOOL_KIND = [
+  [/^(Read|NotebookRead)$/, '📖', '#5fb4ff'],
+  [/^(Glob|Grep|LS|ToolSearch)$/, '🔎', '#56c7d6'],
+  [/^(Write|Edit|MultiEdit|NotebookEdit)$/, '✏️', '#f2b84b'],
+  [/^(Bash|BashOutput|KillShell|Monitor)$/, '⌨️', '#3fcf8e'],
+  [/^(WebSearch|WebFetch)$/, '🌐', '#c48bff'],
+  [/^(TodoWrite|Task(Create|Update|List|Get|Stop))/, '📋', '#e6e06b'],
+  [/^mcp__/, '🔌', '#ff7eb6'],
+  [/^Skill$/, '🧩', '#8be0a4'],
+];
+function toolKind(name) {
+  for (const [re, icon, color] of TOOL_KIND) if (re.test(name)) return { icon, color };
+  return { icon: '🔧', color: '#9aa7c7' };
+}
+
+// Reloj de la escena: el real, o el de la repetición mientras se reproduce
+function clock() {
+  return replayTimer && S && S.vclock ? S.vclock.ts + (performance.now() - S.vclock.at) * S.vclock.speed : Date.now();
+}
+// Los eventos viejos (historial cargado de golpe) no se animan
+const isLive = () => !!replayTimer || Date.now() - evNow < 15000;
+
 function finish(id, isError, content) {
   const n = S.nodes.get(id); if (!n) return;
   n.result = Array.isArray(content) ? content.map(c => c.text || '').join('\n') : String(content != null ? content : '');
   if (n.background && !isError) return;  // subagente en segundo plano: termina cuando su meta lo diga
+  if (n.kind === 'agent') { n.end = n.end || evNow; return agentDone(n, isError ? 'error' : 'done'); }
   n.status = isError ? 'error' : 'done'; n.end = evNow;
-  // partícula de vuelta: el resultado regresa al agente que la pidió
-  S.particles.push({ from: n.id, to: n.parent, t: 0, speed: 1.4, color: isError ? COL.err : COL.ok, size: 4 });
-  if (n.kind === 'tool') { const a = S.nodes.get(n.parent); if (a) trimTools(a); }
+  const a = S.nodes.get(n.parent);
+  if (a) {
+    // la tarjeta vuela de vuelta al estante del robot
+    if (isLive() && n.cx != null) S.fx.push({ kind: 'fly', id: n.id, from: [n.cx, n.cy], t0: performance.now() });
+    else { a.shelf.push(n.id); n.shelfT = performance.now(); }
+  }
   if (openNode === n) openPanel(n);
 }
 
-// Solo las últimas MAX_TOOLS herramientas de cada agente (más las que siguen corriendo) quedan en el grafo
-const MAX_TOOLS = 6;
-function trimTools(agent) {
-  const ids = agent.toolIds || [];
-  ids.forEach((id, i) => {
-    const t = S.nodes.get(id);
-    if (t) t.hidden = i < ids.length - MAX_TOOLS && t.status !== 'run';
-  });
+function agentDone(n, status) {
+  const was = n.status;
+  n.status = status;
+  // el subagente le manda un sobre con su resultado al agente que lo lanzó
+  if (was === 'run' && isLive() && n.parent) S.fx.push({ kind: 'mail', from: n.id, to: n.parent, t0: performance.now(), ok: status !== 'error' });
+  if (openNode === n) openPanel(n);
 }
 
 function applyMeta(n, m) {
   if (m.agentType) n.label = m.agentType;
-  if (m.background) { n.background = true; n.status = m.finished ? 'done' : 'run'; n.end = m.finished ? (n.lastTs || n.end || evNow) : null; }
+  if (m.background) {
+    n.background = true;
+    if (m.finished) { n.end = n.lastTs || n.end || evNow; agentDone(n, 'done'); }
+    else { n.status = 'run'; n.end = null; }
+  }
 }
 
 function say(agent, text, thinking) {
@@ -265,33 +299,27 @@ function say(agent, text, thinking) {
   agent.bubbleT = performance.now();
 }
 
-// ======================================================================
-// Nodos y física
-// ======================================================================
 let ctx;  // canvas 2d
 function addNode(id, kind, parentId, props) {
   const p = parentId ? S.nodes.get(parentId) : null;
-  let x = 0, y = 0;
-  if (p) {
-    const gp = p.parent ? S.nodes.get(p.parent) : null;
-    const base = gp ? Math.atan2(p.y - gp.y, p.x - gp.x) : Math.random() * TAU;
-    const a = base + (Math.random() - .5) * (gp ? 1.8 : TAU);
-    x = p.x + Math.cos(a) * 30; y = p.y + Math.sin(a) * 30;
-  }
   const n = Object.assign({
-    id, kind, parent: parentId, x, y, vx: 0, vy: 0, status: 'run',
-    born: performance.now(), start: evNow, end: null,
-    ctx: 0, toolCount: 0, texts: [], bubble: null, bubbleT: 0, emit: 0,
+    id, kind, parent: parentId, status: 'run', born: performance.now(), start: evNow, end: null,
+    ctx: 0, toolCount: 0, texts: [], bubble: null, bubbleT: 0,
   }, props);
   if (kind === 'tool') {
-    ctx.font = `12px ${MONO}`;
-    const full = `${n.name}: ${n.summary}`;
-    n.text = fit(full, 230);
-    n.w = Math.ceil(ctx.measureText(n.text).width) + 26; n.h = 30;
-    n.box = [-n.w / 2, -n.h / 2, n.w, n.h];
+    Object.assign(n, toolKind(n.name));
+    ctx.font = `12px ${SANS}`;
+    n.text = fit(n.summary || n.name, 220);
   } else {
-    n.r = id === 'root' ? 42 : 34;
-    n.box = [-80, -n.r - 14, 160, n.r * 2 + 74];
+    n.children = []; n.shelf = []; n.toolIds = [];
+    n.scale = id === 'root' ? 1.25 : 1;
+    n.color = id === 'root' ? COL.root : SUBCOL[S.agentSeq++ % SUBCOL.length];
+    n.phase = Math.random() * 10;
+    n.blinkAt = performance.now() + 1000 + Math.random() * 3000;
+    // en vivo sale volando desde su padre; en el historial aparece directo en su estación
+    if (p && isLive()) { n.x = p.x; n.y = p.y; } else if (!p) { n.x = 0; n.y = 0; }
+    if (p) p.children.push(id);
+    S.order.push(id);
   }
   S.nodes.set(id, n);
   if (S.metas && S.metas.has(id)) applyMeta(n, S.metas.get(id));
@@ -305,70 +333,45 @@ function fit(str, maxW) {
   return str.slice(0, lo) + '…';
 }
 
-const visible = () => [...S.nodes.values()].filter(n => !n.hidden);
-function physics() {
-  const arr = visible();
-  for (const n of arr) { n.fx = 0; n.fy = 0; }
-  // resortes hijo ↔ padre
-  for (const n of arr) {
-    if (!n.parent) continue;
-    const p = S.nodes.get(n.parent);
-    const dx = n.x - p.x, dy = n.y - p.y, d = Math.hypot(dx, dy) || .01;
-    const rest = n.kind === 'agent' ? 420 : 175 + Math.min(p.toolCount, 30) * 4;
-    const f = (d - rest) * .02;
-    n.fx -= dx / d * f; n.fy -= dy / d * f;
-    p.fx += dx / d * f * .25; p.fy += dy / d * f * .25;
-    // las herramientas de un subagente se abren hacia afuera, lejos de su abuelo
-    if (n.kind === 'tool' && p.parent) {
-      const gp = S.nodes.get(p.parent), ux = p.x - gp.x, uy = p.y - gp.y, ud = Math.hypot(ux, uy) || 1;
-      n.fx += ux / ud * .9; n.fy += uy / ud * .9;
-    }
-  }
-  // repulsión + separación de cajas
-  for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
-    const a = arr[i], b = arr[j];
-    let dx = b.x - a.x, dy = b.y - a.y; const d2 = dx * dx + dy * dy + .01, d = Math.sqrt(d2);
-    if (d < 700) { const f = Math.min(3, 2600 / d2); a.fx -= dx / d * f; a.fy -= dy / d * f; b.fx += dx / d * f; b.fy += dy / d * f; }
-    const pad = 10;
-    const ox = Math.min(a.x + a.box[0] + a.box[2], b.x + b.box[0] + b.box[2]) - Math.max(a.x + a.box[0], b.x + b.box[0]) + pad;
-    const oy = Math.min(a.y + a.box[1] + a.box[3], b.y + b.box[1] + b.box[3]) - Math.max(a.y + a.box[1], b.y + b.box[1]) + pad;
-    if (ox > 0 && oy > 0) {
-      if (ox < oy) { const s = (dx >= 0 ? 1 : -1) * ox * .25; a.fx -= s; b.fx += s; }
-      else { const s = (dy >= 0 ? 1 : -1) * oy * .25; a.fy -= s; b.fy += s; }
-    }
-  }
-  for (const n of arr) {
-    if (n.id === 'root') { n.x = 0; n.y = 0; continue; }
-    n.vx = (n.vx + n.fx) * .8; n.vy = (n.vy + n.fy) * .8;
-    const v = Math.hypot(n.vx, n.vy); if (v > 40) { n.vx *= 40 / v; n.vy *= 40 / v; }
-    n.x += n.vx; n.y += n.vy;
+// ---------- Distribución: el principal al centro, los subagentes en estaciones alrededor ----------
+function layout(k) {
+  const root = S.nodes.get('root'); root.tx = 0; root.ty = 0;
+  placeKids(root, 0, 0);
+  for (const id of S.order) {
+    const a = S.nodes.get(id);
+    if (a.x == null) { a.x = a.tx; a.y = a.ty; }
+    a.x += (a.tx - a.x) * k; a.y += (a.ty - a.y) * k;
   }
 }
+function placeKids(a, dir, depth) {
+  const kids = a.children.map(id => S.nodes.get(id)), n = kids.length;
+  kids.forEach((k, i) => {
+    let ang, R;
+    if (depth === 0) { ang = i * TAU / n; R = Math.max(470, n * 120); }
+    else { const span = Math.min(Math.PI * .9, (n - 1) * .55); ang = dir + (n === 1 ? 0 : -span / 2 + i * span / (n - 1)); R = 360; }
+    k.tx = a.tx + Math.cos(ang) * R; k.ty = a.ty + Math.sin(ang) * R * .72;
+    placeKids(k, ang, depth + 1);
+  });
+}
 
-// ======================================================================
-// Cámara
-// ======================================================================
+// ---------- Cámara ----------
 const cam = { x: 0, y: 0, s: 1 };
-let follow = true, W = 0, H = 0, dpr = 1;
+let follow = true, W = 0, H = 0, dpr = 1, tl = null;
 const toWorld = (sx, sy) => [(sx - W / 2) / cam.s + cam.x, (sy - H / 2) / cam.s + cam.y];
 
-function autoFit() {
+function autoFit(k) {
   if (!follow || !S) return;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const n of visible()) {
-    x0 = Math.min(x0, n.x + n.box[0]); y0 = Math.min(y0, n.y + n.box[1] - 50);
-    x1 = Math.max(x1, n.x + n.box[0] + n.box[2]); y1 = Math.max(y1, n.y + n.box[1] + n.box[3]);
+  for (const id of S.order) {
+    const a = S.nodes.get(id), s = a.scale;
+    x0 = Math.min(x0, a.tx - 200 * s); x1 = Math.max(x1, a.tx + 340 * s);
+    y0 = Math.min(y0, a.ty - 175 * s); y1 = Math.max(y1, a.ty + 150 * s);
   }
-  const availH = H - 200, availW = W - ((openNode && W > 900) ? 460 : 40);
-  const s = Math.max(.2, Math.min(1.15, availW / (x1 - x0 + 80), availH / (y1 - y0 + 80)));
-  const cx = (x0 + x1) / 2 + ((openNode && W > 900) ? 220 / s : 0), cy = (y0 + y1) / 2 + 20 / s;
-  cam.s += (s - cam.s) * .08; cam.x += (cx - cam.x) * .08; cam.y += (cy - cam.y) * .08;
+  const top = 56, bottom = (tl ? tl.h : 0) + (VS ? 0 : 84) + 10, panelW = (openNode && W > 900) ? 440 : 0;
+  const s = Math.max(.25, Math.min(1.2, (W - panelW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
+  const cx = (x0 + x1) / 2 + panelW / 2 / s, cy = (y0 + y1) / 2 - (top - bottom) / 2 / s;
+  cam.s += (s - cam.s) * k; cam.x += (cx - cam.x) * k; cam.y += (cy - cam.y) * k;
 }
-
-// ======================================================================
-// Dibujo
-// ======================================================================
-const stars = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), z: .2 + Math.random() * .8, p: Math.random() * TAU }));
 
 function resize() {
   dpr = window.devicePixelRatio || 1;
@@ -377,183 +380,346 @@ function resize() {
 }
 
 const easeBack = t => { const c = 1.7; t = Math.min(1, Math.max(0, t)) - 1; return 1 + (c + 1) * t * t * t + c * t * t; };
-const nodeColor = n => n.status === 'error' ? COL.err : n.kind === 'tool' ? (n.status === 'done' ? COL.ok : COL.tool) : n.id === 'root' ? COL.root : COL.sub;
-
-function curve(a, b) {
-  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y;
-  return [a.x, a.y, mx - dy * .12, my + dx * .12, b.x, b.y];
-}
-function bez(c, t) {
-  const u = 1 - t;
-  return [u * u * c[0] + 2 * u * t * c[2] + t * t * c[4], u * u * c[1] + 2 * u * t * c[3] + t * t * c[5]];
-}
-
-function draw(now) {
-  const g = ctx;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // fondo
-  const bg = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * .75);
-  bg.addColorStop(0, '#0d1428'); bg.addColorStop(1, '#05070f');
-  g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  for (const s of stars) {
-    const x = ((s.x * W - cam.x * s.z * .08) % W + W) % W, y = ((s.y * H - cam.y * s.z * .08) % H + H) % H;
-    g.globalAlpha = (.25 + .35 * Math.sin(now / 900 + s.p)) * s.z;
-    g.fillStyle = '#9fb6e8'; g.fillRect(x, y, 1.3 * s.z, 1.3 * s.z);
-  }
-  g.globalAlpha = 1;
-  if (!S) return;
-
-  g.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (W / 2 - cam.x * cam.s), dpr * (H / 2 - cam.y * cam.s));
-  const nodes = visible();
-
-  // conexiones
-  for (const n of nodes) {
-    if (!n.parent) continue;
-    const p = S.nodes.get(n.parent), c = curve(p, n), col = nodeColor(n);
-    const age = (now - n.born) / 400;
-    g.save();
-    g.globalAlpha = n.status === 'run' ? .75 : .3;
-    g.strokeStyle = col; g.lineWidth = n.kind === 'agent' ? 2 : 1.2;
-    if (n.status === 'run') { g.setLineDash([6, 8]); g.lineDashOffset = -now / 30; }
-    g.beginPath(); g.moveTo(c[0], c[1]);
-    if (age < 1) { // la línea "crece" hacia el hijo
-      const steps = 20, k = Math.max(0, age);
-      for (let i = 1; i <= steps * k; i++) { const q = bez(c, i / steps); g.lineTo(q[0], q[1]); }
-    } else g.quadraticCurveTo(c[2], c[3], c[4], c[5]);
-    g.stroke(); g.restore();
-    // partículas de ida mientras corre
-    if (n.status === 'run' && (n.emit += 16) > (n.kind === 'agent' ? 260 : 420)) {
-      n.emit = 0; S.particles.push({ from: p.id, to: n.id, t: 0, speed: .9, color: col, size: 2.5 });
-    }
-  }
-
-  // partículas
-  g.save(); g.globalCompositeOperation = 'lighter';
-  S.particles = S.particles.filter(pt => {
-    const a = S.nodes.get(pt.from), b = S.nodes.get(pt.to); if (!a || !b || a.hidden || b.hidden) return false;
-    pt.t += .012 * pt.speed; if (pt.t >= 1) return false;
-    const [x, y] = bez(curve(a, b), pt.t);
-    const gr = g.createRadialGradient(x, y, 0, x, y, pt.size * 4);
-    gr.addColorStop(0, pt.color); gr.addColorStop(1, 'transparent');
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, pt.size * 4, 0, TAU); g.fill();
-    return true;
-  });
-  g.restore();
-
-  // herramientas primero, agentes encima
-  for (const n of nodes) if (n.kind === 'tool') drawTool(g, n, now);
-  for (const n of nodes) if (n.kind === 'agent') drawAgent(g, n, now);
-  for (const n of nodes) if (n.kind === 'agent') drawBubble(g, n, now);
-}
+const easeInOut = t => { t = Math.min(1, Math.max(0, t)); return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; };
+const fmtK = v => v >= 1000 ? (v / 1000).toFixed(v >= 1e5 ? 0 : 1) + 'k' : String(v || 0);
+const fmtDur = ms => { const s = ms / 1000; return s < 60 ? s.toFixed(s < 10 ? 1 : 0) + 's' : Math.floor(s / 60) + 'm ' + Math.round(s % 60) + 's'; };
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
-
-function drawTool(g, n, now) {
-  const s = easeBack((now - n.born) / 450), col = nodeColor(n);
-  g.save(); g.translate(n.x, n.y); g.scale(s, s);
-  g.globalAlpha = n.status === 'run' ? 1 : .8;
-  if (n.status === 'run') { g.shadowColor = col; g.shadowBlur = 10 + 6 * Math.sin(now / 200); }
-  roundRect(g, -n.w / 2, -n.h / 2, n.w, n.h, 7);
-  g.fillStyle = 'rgba(9,13,26,.92)'; g.fill();
-  g.lineWidth = hover === n ? 2 : 1.2; g.strokeStyle = hover === n ? '#fff' : col; g.stroke();
-  g.shadowBlur = 0;
-  g.font = `12px ${MONO}`; g.textBaseline = 'middle';
-  const name = n.name + ':', nw = g.measureText(name).width;
-  g.fillStyle = col; g.fillText(name, -n.w / 2 + 12, 1);
-  g.fillStyle = COL.text; g.globalAlpha *= .85; g.fillText(n.text.slice(name.length), -n.w / 2 + 12 + nw, 1);
-  g.restore();
+function emoji(g, ch, x, y, size) {
+  g.font = `${size}px ${EMOJI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, x, y + 1);
 }
 
-function hexPath(g, r) {
-  g.beginPath();
-  for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + k * Math.PI / 3; g[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-  g.closePath();
-}
+let hits = [];  // zonas clicables de este cuadro
+const scl = a => a.scale * easeBack((performance.now() - a.born) / 600);
 
-function drawAgent(g, n, now) {
-  const s = easeBack((now - n.born) / 600), col = n.id === 'root' ? COL.root : COL.sub, r = n.r;
-  const running = n.status === 'run';
-  g.save(); g.translate(n.x, n.y); g.scale(s, s);
-
-  // halo
-  const halo = g.createRadialGradient(0, 0, r * .5, 0, 0, r * 2.6);
-  halo.addColorStop(0, col + (running ? '40' : '22')); halo.addColorStop(1, 'transparent');
-  g.fillStyle = halo; g.beginPath(); g.arc(0, 0, r * 2.6, 0, TAU); g.fill();
-
-  // anillo giratorio y órbitas mientras trabaja
-  if (running) {
-    g.save(); g.rotate(now / 1400);
-    g.strokeStyle = col; g.globalAlpha = .55; g.lineWidth = 1.5; g.setLineDash([3, 9]);
-    g.beginPath(); g.arc(0, 0, r + 16, 0, TAU); g.stroke(); g.restore();
-    for (let k = 0; k < 3; k++) {
-      const a = now / 700 + k * TAU / 3;
-      g.fillStyle = col; g.beginPath(); g.arc(Math.cos(a) * (r + 16), Math.sin(a) * (r + 16), 2.5, 0, TAU); g.fill();
+// ---------- Fondo ----------
+function drawBackground(g, now) {
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const bg = g.createRadialGradient(W / 2, H * .45, 0, W / 2, H * .45, Math.max(W, H) * .8);
+  bg.addColorStop(0, '#111a33'); bg.addColorStop(1, '#05070f');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // rejilla de puntos que se mueve con la cámara
+  const step = cam.s < .5 ? 80 : 40, [wx0, wy0] = toWorld(0, 0), [wx1, wy1] = toWorld(W, H);
+  g.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (W / 2 - cam.x * cam.s), dpr * (H / 2 - cam.y * cam.s));
+  g.fillStyle = '#8fa6d8';
+  for (let x = Math.floor(wx0 / step) * step; x < wx1; x += step) {
+    for (let y = Math.floor(wy0 / step) * step; y < wy1; y += step) {
+      g.globalAlpha = .07 + .05 * Math.sin(now / 1500 + x * .01 + y * .013);
+      g.fillRect(x - 1, y - 1, 2, 2);
     }
   }
+  g.globalAlpha = 1;
+}
 
-  // hexágono
-  g.shadowColor = col; g.shadowBlur = running ? 22 + 8 * Math.sin(now / 300) : 10;
-  hexPath(g, r);
-  const fill = g.createRadialGradient(0, -r * .3, 2, 0, 0, r);
-  fill.addColorStop(0, '#1b2a52'); fill.addColorStop(1, '#0a1022');
-  g.fillStyle = fill; g.fill();
-  g.lineWidth = hover === n ? 3.5 : 2.5; g.strokeStyle = hover === n ? '#fff' : col; g.stroke();
-  g.shadowBlur = 0;
-
-  // chispa central
-  g.save(); g.rotate(running ? now / 1800 : 0); g.strokeStyle = col; g.lineWidth = 2; g.lineCap = 'round';
-  for (let k = 0; k < 8; k++) { const a = k * TAU / 8; g.beginPath(); g.moveTo(Math.cos(a) * 3, Math.sin(a) * 3); g.lineTo(Math.cos(a) * r * .38, Math.sin(a) * r * .38); g.stroke(); }
+// ---------- Cable entre agente padre y subagente ----------
+function drawCable(g, c, now) {
+  const p = S.nodes.get(c.parent); if (!p) return;
+  const ax = p.x, ay = p.y + 46 * p.scale, bx = c.x, by = c.y + 46 * c.scale;
+  const mx = (ax + bx) / 2, my = Math.max(ay, by) + 60;
+  g.save();
+  g.strokeStyle = c.color; g.lineCap = 'round';
+  if (c.status === 'run') {
+    g.globalAlpha = .25; g.lineWidth = 6; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(mx, my, bx, by); g.stroke();
+    g.globalAlpha = .9; g.lineWidth = 3; g.setLineDash([1, 14]); g.lineDashOffset = -now / 25;
+  } else { g.globalAlpha = .22; g.lineWidth = 2; }
+  g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(mx, my, bx, by); g.stroke();
   g.restore();
+}
 
-  // estado terminado
-  if (!running) {
-    const ok = n.status !== 'error';
-    g.fillStyle = ok ? COL.ok : COL.err; g.beginPath(); g.arc(r * .72, -r * .72, 8, 0, TAU); g.fill();
-    g.strokeStyle = '#05070f'; g.lineWidth = 2; g.beginPath();
-    if (ok) { g.moveTo(r * .72 - 4, -r * .72); g.lineTo(r * .72 - 1, -r * .72 + 3); g.lineTo(r * .72 + 4, -r * .72 - 3); }
-    else { g.moveTo(r * .72 - 3, -r * .72 - 3); g.lineTo(r * .72 + 3, -r * .72 + 3); g.moveTo(r * .72 + 3, -r * .72 - 3); g.lineTo(r * .72 - 3, -r * .72 + 3); }
-    g.stroke();
+// ---------- Robot ----------
+function drawRobot(g, a, now) {
+  const sc = scl(a), working = a.status === 'run', err = a.status === 'error';
+  const col = err ? COL.err : a.color, hov = hover === a, ph = a.phase;
+  const bounce = a.bounceT ? Math.max(0, 1 - (now - a.bounceT) / 450) : 0;
+  const bob = (working ? Math.sin(now / 170 + ph) * 3 : Math.sin(now / 1000 + ph) * 1.2) - Math.sin(bounce * Math.PI) * 12;
+  g.save(); g.translate(a.x, a.y); g.scale(sc, sc);
+  const base = working ? 1 : .88; g.globalAlpha = base;
+
+  // destello al aparecer
+  const age = now - a.born;
+  if (age < 900 && a.id !== 'root') {
+    const k = age / 900; g.strokeStyle = col; g.lineWidth = 3 * (1 - k); g.globalAlpha = 1 - k;
+    g.beginPath(); g.arc(0, 0, 20 + k * 90, 0, TAU); g.stroke(); g.globalAlpha = base;
   }
 
-  // etiquetas
+  // plataforma
+  const pg = g.createRadialGradient(0, 46, 2, 0, 46, 64);
+  pg.addColorStop(0, col + (working ? '70' : '30')); pg.addColorStop(1, 'transparent');
+  g.fillStyle = pg; g.beginPath(); g.ellipse(0, 46, 64, 20, 0, 0, TAU); g.fill();
+  g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.ellipse(0, 46, 42, 12, 0, 0, TAU); g.stroke();
+  if (working) for (let j = 0; j < 2; j++) {
+    const k = (now / 1300 + ph + j * .5) % 1;
+    g.globalAlpha = (1 - k) * .6; g.beginPath(); g.ellipse(0, 46, 42 + k * 46, 12 + k * 14, 0, 0, TAU); g.stroke();
+  }
+  g.globalAlpha = base;
+  // sombra
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 44, 26 - bob * .6, 6, 0, 0, TAU); g.fill();
+
+  g.translate(0, bob - 6);
+  const outline = hov ? '#ffffff' : col;
+  // brazos (el derecho se levanta y trabaja mientras usa herramientas)
+  g.strokeStyle = '#c9d3ea'; g.lineWidth = 6; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(-22, 8); g.lineTo(-31, 23 + Math.sin(now / 600 + ph) * 2); g.stroke();
+  g.save(); g.translate(22, 6);
+  g.rotate(working && a.busy ? -2.1 + Math.sin(now / 130 + ph) * .35 : .45);
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 17); g.stroke();
+  g.fillStyle = col; g.beginPath(); g.arc(0, 19, 3.5, 0, TAU); g.fill();
+  g.restore();
+  // cuerpo
+  const bodyG = g.createLinearGradient(0, -4, 0, 34); bodyG.addColorStop(0, '#2c3858'); bodyG.addColorStop(1, '#161d33');
+  roundRect(g, -22, -4, 44, 37, 11); g.fillStyle = bodyG; g.fill();
+  g.lineWidth = hov ? 3 : 2; g.strokeStyle = outline; g.stroke();
+  // luz del pecho
+  g.fillStyle = col; g.globalAlpha = base * (working ? .55 + .45 * Math.sin(now / 250 + ph) : .6);
+  g.beginPath(); g.arc(0, 14, a.id === 'root' ? 6 : 4.5, 0, TAU); g.fill(); g.globalAlpha = base;
+  // cabeza
+  roundRect(g, -28, -52, 56, 46, 15); g.fillStyle = '#e4eaf7'; g.fill();
+  g.lineWidth = hov ? 3 : 2; g.strokeStyle = outline; g.stroke();
+  roundRect(g, -21, -45, 42, 31, 10); g.fillStyle = '#0b1020'; g.fill();
+  drawFace(g, a, now, col, working, err);
+  // antena
+  g.strokeStyle = '#c9d3ea'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -52); g.lineTo(0, -63); g.stroke();
+  const bulb = err ? COL.err : !working ? COL.ok : (Math.floor(now / 380 + ph) % 2 ? col : '#ffffff');
+  g.shadowColor = bulb; g.shadowBlur = working ? 16 : 6; g.fillStyle = bulb;
+  g.beginPath(); g.arc(0, -67, 5, 0, TAU); g.fill(); g.shadowBlur = 0;
+  g.restore();
+  hits.push({ space: 'w', node: a, cx: a.x, cy: a.y - 10 * sc, r: 52 * sc });
+}
+
+function drawFace(g, a, now, col, working, err) {
+  const thinking = a.bubbleThinking && now - a.bubbleT < 4000;
+  let lx = 0, ly = 0;
+  if (working && a.busy) { lx = 4; ly = -3; }        // mira hacia la herramienta (arriba a la derecha)
+  else if (thinking) { lx = -2; ly = -4; }            // piensa mirando arriba
+  if (now > a.blinkAt + 140) a.blinkAt = now + 1800 + Math.random() * 3500;
+  const blink = now > a.blinkAt && now < a.blinkAt + 140;
+  const ey = -31 + ly;
+  g.save(); g.shadowColor = col; g.shadowBlur = 8;
+  g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2.6; g.lineCap = 'round';
+  if (err) {
+    for (const ex of [-9, 9]) { g.beginPath(); g.moveTo(ex - 4, ey - 4); g.lineTo(ex + 4, ey + 4); g.moveTo(ex + 4, ey - 4); g.lineTo(ex - 4, ey + 4); g.stroke(); }
+  } else if (!working) {
+    for (const ex of [-9, 9]) { g.beginPath(); g.arc(ex, ey + 3, 5, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }  // ojos felices ^ ^
+    g.beginPath(); g.arc(0, -24, 5, Math.PI * .15, Math.PI * .85); g.stroke();                                    // sonrisa
+  } else {
+    for (const ex of [-9, 9]) { roundRect(g, ex - 3.5 + lx, ey - 5, 7, blink ? 2 : 11, 3); g.fill(); }
+    if (thinking) { g.globalAlpha *= .8; g.beginPath(); g.moveTo(-4, -20); g.lineTo(4, -20); g.stroke(); }
+  }
+  g.restore();
+}
+
+// ---------- Etiquetas y estante de herramientas usadas ----------
+function drawLabels(g, a, now) {
+  const sc = scl(a), col = a.status === 'error' ? COL.err : a.color;
+  g.save(); g.translate(a.x, a.y); g.scale(sc, sc);
   g.textAlign = 'center'; g.textBaseline = 'top';
-  g.font = `600 13px ${MONO}`; g.fillStyle = col; g.fillText(n.label, 0, r + 12);
-  g.font = `11px ${MONO}`; g.fillStyle = COL.text; g.globalAlpha = .8;
-  g.fillText(fit(n.summary || '', 150), 0, r + 30);
-  // barra de contexto (1M tokens)
-  const bw = 100, frac = Math.min(1, n.ctx / 1e6);
-  g.globalAlpha = 1; g.fillStyle = '#18213b'; g.fillRect(-bw / 2, r + 48, bw, 4);
-  g.fillStyle = col; g.fillRect(-bw / 2, r + 48, Math.max(frac * bw, n.ctx ? 2 : 0), 4);
-  const secs = ((n.end || Date.now()) - n.start) / 1000;
-  g.font = `10px ${MONO}`; g.fillStyle = COL.muted;
-  g.fillText(`${fmtK(n.ctx)} ctx · ${n.toolCount} tools · ${secs.toFixed(1)}s`, 0, r + 57);
+  g.font = `700 14px ${SANS}`; g.fillStyle = col; g.fillText(a.label, 0, 70);
+  g.font = `12px ${SANS}`; g.fillStyle = COL.text; g.globalAlpha = .75;
+  g.fillText(fit(a.summary || '', 190), 0, 88);
+  g.font = `11px ${SANS}`; g.fillStyle = COL.muted; g.globalAlpha = 1;
+  const state = a.status === 'run' ? '' : a.status === 'error' ? ' · ✗ error' : ' · ✓ listo';
+  g.fillText(`${a.toolCount} herramientas · ${fmtDur((a.end || clock()) - a.start)}${state}`, 0, 105);
+  // estante: las últimas 8 herramientas terminadas
+  const list = a.shelf.slice(-8), extra = a.shelf.length - list.length, gap = 25, y = 136;
+  const x0 = -(list.length - 1) * gap / 2;
+  if (extra > 0) { g.font = `11px ${SANS}`; g.fillStyle = COL.muted; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(`+${extra}`, x0 - 16, y); }
+  list.forEach((tid, i) => {
+    const t = S.nodes.get(tid), x = x0 + i * gap;
+    const pop = t.shelfT ? easeBack((now - t.shelfT) / 350) : 1;
+    g.save(); g.translate(x, y); g.scale(pop, pop);
+    g.fillStyle = '#0d1324'; g.beginPath(); g.arc(0, 0, 11, 0, TAU); g.fill();
+    g.lineWidth = hover === t ? 2.5 : 1.6; g.strokeStyle = t.status === 'error' ? COL.err : hover === t ? '#fff' : t.color; g.stroke();
+    emoji(g, t.icon, 0, 0, 11);
+    g.restore();
+    hits.push({ space: 'w', node: t, cx: a.x + x * sc, cy: a.y + y * sc, r: 12 * sc });
+  });
   g.restore();
 }
 
-function drawBubble(g, n, now) {
-  if (!n.bubble) return;
-  const age = (now - n.bubbleT) / 1000, life = n.bubbleThinking ? 3 : 6;
+// ---------- Herramientas en curso: tarjetas que salen de la mano del robot ----------
+function drawCards(g, a, now) {
+  const sc = scl(a), running = a.toolIds.map(id => S.nodes.get(id)).filter(t => t && t.status === 'run');
+  a.busy = running.length > 0;
+  const shown = running.slice(-5), bob = Math.sin(now / 170 + a.phase) * 3;
+  const hx = a.x + 30 * sc, hy = a.y - 22 * sc + bob;
+  shown.forEach((t, i) => {
+    const sx = a.x + 50 * sc, sy = a.y - (66 + i * 38) * sc;
+    const k = easeBack((now - t.born) / 450), x = hx + (sx - hx) * k, y = hy + (sy - hy) * k;
+    g.font = `12.5px ${SANS}`;
+    const secs = (clock() - t.start) / 1000, timeTxt = secs > 2 ? fmtDur(secs * 1000) : '';
+    const tw = g.measureText(t.text).width, w = 34 + tw + (timeTxt ? g.measureText(timeTxt).width + 34 : 30), h = 30;
+    t.cx = x + 16; t.cy = y + h / 2;
+    // rayo desde la mano
+    g.save(); g.strokeStyle = t.color; g.globalAlpha = .7; g.lineWidth = 2; g.setLineDash([2, 6]); g.lineDashOffset = -now / 30;
+    g.beginPath(); g.moveTo(hx, hy); g.lineTo(x + 4, y + h / 2); g.stroke(); g.restore();
+    // tarjeta
+    g.save(); g.translate(x, y); g.scale(Math.max(.2, k), Math.max(.2, k));
+    g.shadowColor = t.color; g.shadowBlur = 12 + 5 * Math.sin(now / 220);
+    roundRect(g, 0, 0, w, h, 9); g.fillStyle = 'rgba(12,18,34,.96)'; g.fill(); g.shadowBlur = 0;
+    g.lineWidth = hover === t ? 2.2 : 1.4; g.strokeStyle = hover === t ? '#fff' : t.color; g.stroke();
+    emoji(g, t.icon, 17, h / 2, 14);
+    g.font = `12.5px ${SANS}`; g.textAlign = 'left'; g.fillStyle = COL.text; g.fillText(t.text, 32, h / 2 + 1);
+    // reloj girando
+    const rx = w - 15;
+    g.strokeStyle = t.color; g.lineWidth = 2.2; g.beginPath(); g.arc(rx, h / 2, 6, now / 150, now / 150 + 4.2); g.stroke();
+    if (timeTxt) { g.font = `11px ${SANS}`; g.fillStyle = COL.muted; g.textAlign = 'right'; g.fillText(timeTxt, rx - 12, h / 2 + 1); }
+    g.restore();
+    hits.push({ space: 'w', node: t, x, y, w, h });
+  });
+  if (running.length > shown.length) {
+    g.font = `11px ${SANS}`; g.fillStyle = COL.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(`+${running.length - shown.length} en curso`, a.x + 50 * sc, a.y - (66 + shown.length * 38) * sc + 15);
+  }
+}
+
+// ---------- Globos de diálogo y de pensamiento ----------
+function drawBubble(g, a, now) {
+  if (!a.bubble) return;
+  const age = (now - a.bubbleT) / 1000, life = a.bubbleThinking ? 4 : 7;
   if (age > life) return;
-  const a = Math.min(1, age * 4) * Math.min(1, (life - age) * 1.5);
-  g.save(); g.globalAlpha = a; g.font = `12px ${MONO}`;
-  const txt = fit((n.bubbleThinking ? '💭 ' : '') + n.bubble, 260), w = g.measureText(txt).width + 22;
-  const x = n.x - w / 2, y = n.y - n.r - 58;
-  roundRect(g, x, y, w, 28, 14);
-  g.fillStyle = 'rgba(20,28,52,.95)'; g.fill(); g.strokeStyle = n.id === 'root' ? COL.root : COL.sub; g.lineWidth = 1; g.stroke();
-  g.beginPath(); g.moveTo(n.x - 6, y + 28); g.lineTo(n.x, y + 36); g.lineTo(n.x + 6, y + 28); g.fill();
-  g.fillStyle = COL.text; g.textBaseline = 'middle'; g.fillText(txt, x + 11, y + 14.5);
+  const sc = scl(a), thinking = a.bubbleThinking;
+  const txt0 = thinking && a.bubble === 'pensando…' ? '' : a.bubble;
+  g.save(); g.globalAlpha = Math.min(1, age * 5) * Math.min(1, (life - age) * 1.5);
+  g.font = `12.5px ${SANS}`;
+  const txt = txt0 ? fit(txt0, 250) : '', w = txt ? g.measureText(txt).width + 26 : 58, h = 30;
+  const x = a.x - w / 2, y = a.y - 118 * sc - h, cx = a.x;
+  const k = easeBack(age / .35);
+  g.translate(cx, y + h); g.scale(k, k); g.translate(-cx, -(y + h));
+  if (thinking) {
+    g.fillStyle = 'rgba(32,42,74,.96)'; g.strokeStyle = a.color; g.lineWidth = 1.2;
+    roundRect(g, x, y, w, h, 15); g.fill(); g.stroke();
+    for (const [dx, dy, r] of [[-4, h + 5, 4], [-9, h + 13, 2.5]]) { g.beginPath(); g.arc(cx + dx, y + dy, r, 0, TAU); g.fill(); g.stroke(); }
+    if (txt) { g.fillStyle = COL.text; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, x + 13, y + h / 2 + 1); }
+    else for (let i = 0; i < 3; i++) {  // puntitos que saltan
+      g.fillStyle = COL.text; g.beginPath(); g.arc(x + 17 + i * 12, y + h / 2 - Math.max(0, Math.sin(now / 160 - i * .9)) * 4, 3, 0, TAU); g.fill();
+    }
+  } else {
+    g.fillStyle = '#eef2fb';
+    roundRect(g, x, y, w, h, 10); g.fill();
+    g.beginPath(); g.moveTo(cx - 7, y + h - 1); g.lineTo(cx, y + h + 9); g.lineTo(cx + 7, y + h - 1); g.fill();
+    g.fillStyle = '#0b1020'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, x + 13, y + h / 2 + 1);
+  }
   g.restore();
 }
 
-const fmtK = v => v >= 1000 ? (v / 1000).toFixed(v >= 1e5 ? 0 : 1) + 'k' : String(v || 0);
+// ---------- Efectos: tarjetas volando al estante y sobres de resultado ----------
+function drawFx(g, now) {
+  S.fx = S.fx.filter(f => {
+    if (f.kind === 'fly') {
+      const t = S.nodes.get(f.id), a = t && S.nodes.get(t.parent); if (!a) return false;
+      const p = (now - f.t0) / 600, sc = scl(a);
+      const n = Math.min(a.shelf.length, 7), tx = a.x + (n * 25 / 2) * sc, ty = a.y + 136 * sc;
+      if (p >= 1) { a.shelf.push(t.id); t.shelfT = now; return false; }
+      const e = easeInOut(p), x = f.from[0] + (tx - f.from[0]) * e, y = f.from[1] + (ty - f.from[1]) * e - Math.sin(p * Math.PI) * 50;
+      g.save(); g.globalAlpha = .9;
+      g.fillStyle = '#0d1324'; g.strokeStyle = t.status === 'error' ? COL.err : t.color; g.lineWidth = 1.8;
+      g.beginPath(); g.arc(x, y, 13 - p * 2, 0, TAU); g.fill(); g.stroke();
+      emoji(g, t.icon, x, y, 13 - p * 2); g.restore();
+      return true;
+    }
+    if (f.kind === 'mail') {
+      const a = S.nodes.get(f.from), b = S.nodes.get(f.to); if (!a || !b) return false;
+      const p = (now - f.t0) / 1100;
+      if (p >= 1) { b.bounceT = now; S.fx.push({ kind: 'ring', x: b.x, y: b.y, color: f.ok ? COL.ok : COL.err, t0: now }); return false; }
+      const e = easeInOut(p), mx = (a.x + b.x) / 2, my = Math.min(a.y, b.y) - 160;
+      const u = 1 - e, x = u * u * a.x + 2 * u * e * mx + e * e * b.x, y = u * u * (a.y - 60) + 2 * u * e * my + e * e * (b.y - 60);
+      g.save();
+      for (let i = 1; i <= 5; i++) {  // estela
+        g.globalAlpha = .12 * (6 - i); g.fillStyle = f.ok ? COL.ok : COL.err;
+        const q = Math.max(0, e - i * .025), uq = 1 - q;
+        g.beginPath(); g.arc(uq * uq * a.x + 2 * uq * q * mx + q * q * b.x, uq * uq * (a.y - 60) + 2 * uq * q * my + q * q * (b.y - 60), 6 - i * .8, 0, TAU); g.fill();
+      }
+      g.globalAlpha = 1; g.shadowColor = f.ok ? COL.ok : COL.err; g.shadowBlur = 18;
+      emoji(g, '✉️', x, y, 26); g.restore();
+      return true;
+    }
+    if (f.kind === 'ring') {
+      const p = (now - f.t0) / 700; if (p >= 1) return false;
+      g.save(); g.strokeStyle = f.color; g.globalAlpha = 1 - p; g.lineWidth = 4 * (1 - p);
+      g.beginPath(); g.arc(f.x, f.y - 10, 40 + p * 70, 0, TAU); g.stroke(); g.restore();
+      return true;
+    }
+    return false;
+  });
+}
 
-let statTick = 0;
+// ---------- Línea de tiempo tipo editor de video ----------
+function drawTimeline(g, now) {
+  const rowsAll = S.order, maxRows = 7;
+  const ids = rowsAll.length <= maxRows ? rowsAll : [rowsAll[0]].concat(rowsAll.slice(-(maxRows - 1)));
+  const h = 34 + ids.length * 20, y0 = H - (VS ? 0 : 84) - h;
+  tl = { h };
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = 'rgba(8,12,24,.94)'; g.fillRect(0, y0, W, h);
+  g.fillStyle = '#233050'; g.fillRect(0, y0, W, 1);
+  const t0 = S.t0, tNow = clock(), t1 = Math.max(S.tEnd && !replayTimer ? S.tEnd : tNow, t0 + 10000);
+  const X0 = 130, X1 = W - 18, tx = t => X0 + Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) * (X1 - X0);
+  // marcas de tiempo
+  g.font = `10px ${SANS}`; g.fillStyle = COL.muted; g.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const x = X0 + i * (X1 - X0) / 4;
+    g.textAlign = i === 0 ? 'left' : i === 4 ? 'right' : 'center';
+    g.fillText(fmtDur((t1 - t0) * i / 4), x, y0 + 12);
+    g.fillStyle = '#1a2440'; g.fillRect(x, y0 + 20, 1, h - 24); g.fillStyle = COL.muted;
+  }
+  ids.forEach((id, r) => {
+    const a = S.nodes.get(id), y = y0 + 26 + r * 20;
+    g.fillStyle = a.color; g.beginPath(); g.arc(16, y + 6, 4, 0, TAU); g.fill();
+    g.font = `11px ${SANS}`; g.textAlign = 'left'; g.fillStyle = COL.text;
+    g.fillText(fit(a.label + (a.summary && a.id !== 'root' ? ' · ' + a.summary : ''), X0 - 36), 26, y + 7);
+    // vida del agente
+    const la = tx(a.start), lb = tx(a.end || tNow);
+    g.fillStyle = a.color + '26'; roundRect(g, la, y, Math.max(3, lb - la), 12, 6); g.fill();
+    // herramientas
+    for (const tid of a.toolIds) {
+      const t = S.nodes.get(tid); if (!t) continue;
+      const xa = tx(t.start), xb = Math.max(xa + 3, tx(t.end || (t.status === 'run' ? tNow : t.start)));
+      g.fillStyle = t.status === 'error' ? COL.err : t.color;
+      g.globalAlpha = t.status === 'run' ? .65 + .35 * Math.sin(now / 200) : hover === t ? 1 : .85;
+      roundRect(g, xa, y + 1, xb - xa, 10, 3); g.fill(); g.globalAlpha = 1;
+      if (hover === t) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }
+      hits.push({ space: 's', node: t, x: xa, y: y - 2, w: xb - xa, h: 16 });
+    }
+    // dónde lanzó subagentes
+    for (const cid of a.children) {
+      const c = S.nodes.get(cid), x = tx(c.start);
+      g.fillStyle = c.color; g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x + 5, y + 6); g.lineTo(x, y + 14); g.lineTo(x - 5, y + 6); g.fill();
+    }
+    hits.push({ space: 's', node: a, x: 0, y: y - 3, w: X0 - 10, h: 18 });
+  });
+  // cabezal de reproducción
+  if (S.running || replayTimer) {
+    const x = tx(tNow);
+    g.save(); g.shadowColor = '#fff'; g.shadowBlur = 8; g.fillStyle = '#ffffff';
+    g.fillRect(x - 1, y0 + 20, 2, h - 22);
+    g.beginPath(); g.moveTo(x - 5, y0 + 18); g.lineTo(x + 5, y0 + 18); g.lineTo(x, y0 + 24); g.fill(); g.restore();
+  }
+}
+
+function draw(now) {
+  const g = ctx;
+  hits = [];
+  drawBackground(g, now);
+  if (!S) { tl = null; return; }
+  g.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (W / 2 - cam.x * cam.s), dpr * (H / 2 - cam.y * cam.s));
+  const agents = S.order.map(id => S.nodes.get(id));
+  for (const a of agents) if (a.parent) drawCable(g, a, now);
+  for (const a of agents) drawLabels(g, a, now);
+  for (const a of agents) drawRobot(g, a, now);
+  for (const a of agents) drawCards(g, a, now);
+  drawFx(g, now);
+  for (const a of agents) drawBubble(g, a, now);
+  drawTimeline(g, now);
+}
+
+let statTick = 0, lastFrame = performance.now();
 function loop() {
-  const now = performance.now();  // mismo reloj que n.born
-  if (S) { for (let i = 0; i < 4; i++) physics(); autoFit(); }
+  const now = performance.now(), dt = Math.min(250, now - lastFrame); lastFrame = now;
+  // suavizado por tiempo (no por cuadro): igual de rápido a 30 o 120 fps
+  if (S) { layout(1 - Math.exp(-dt / 220)); autoFit(1 - Math.exp(-dt / 260)); }
   if (VS && S && !replayTimer) {
     const root = S.nodes.get('root'), active = Date.now() - S.last < 30000;
     if (root.status !== 'error') { root.status = active ? 'run' : 'done'; root.end = active ? null : S.last; }
@@ -561,7 +727,7 @@ function loop() {
     if (S.running !== active || S.tEnd !== tEnd) { S.running = active; S.tEnd = tEnd; renderStats(); }
   }
   draw(now);
-  if (S && (S.running || VS) && (statTick = (statTick + 1) % 15) === 0) renderStats();
+  if (S && (S.running || VS || replayTimer) && (statTick = (statTick + 1) % 15) === 0) renderStats();
   requestAnimationFrame(loop);
 }
 
@@ -571,13 +737,10 @@ function loop() {
 let hover = null, openNode = null, drag = null;
 
 function hit(sx, sy) {
-  if (!S) return null;
-  const [x, y] = toWorld(sx, sy);
-  const all = visible();
-  const list = all.filter(n => n.kind === 'agent').concat(all.filter(n => n.kind === 'tool'));  // agentes encima
-  for (const n of list) {
-    if (n.kind === 'agent' ? Math.hypot(x - n.x, y - n.y) < n.r + 6
-        : Math.abs(x - n.x) < n.w / 2 && Math.abs(y - n.y) < n.h / 2) return n;
+  const [wx, wy] = toWorld(sx, sy);
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i], x = h.space === 's' ? sx : wx, y = h.space === 's' ? sy : wy;
+    if (h.r != null ? Math.hypot(x - h.cx, y - h.cy) < h.r : x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h.node;
   }
   return null;
 }
@@ -611,7 +774,7 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 function openPanel(n) {
   openNode = n;
   const b = $('#pbody'); b.replaceChildren();
-  const secs = (((n.end || Date.now()) - n.start) / 1000).toFixed(1);
+  const secs = (((n.end || clock()) - n.start) / 1000).toFixed(1);
   const st = { run: 'en curso', done: 'terminado', error: 'error' }[n.status];
   b.append(el('h2', null, n.kind === 'tool' ? n.name : n.label));
   b.append(el('div', 'sub', `${st} · ${secs}s` + (n.kind === 'agent' ? ` · ${fmtK(n.ctx)} tokens de contexto · ${n.toolCount} herramientas` : '')
@@ -679,7 +842,7 @@ function treeHandle(ev) {
 // ======================================================================
 function renderStats() {
   if (!S) return;
-  const secs = (((S.tEnd || Date.now()) - S.t0) / 1000).toFixed(1);
+  const secs = (((S.tEnd && !replayTimer ? S.tEnd : clock()) - S.t0) / 1000).toFixed(1);
   const parts = [
     `<span><b>${S.agents}</b> subagentes</span>`,
     `<span><b>${S.tools}</b> herramientas</span>`,
@@ -732,7 +895,7 @@ function replay() {
   stopAll(); resetState(rec.prompt, rec.events[0].ev._ts); setRunning(true);
   const speed = +$('#speed').value; let i = 0;
   const step = () => {
-    const cur = rec.events[i]; handle(cur.ev); i++;
+    const cur = rec.events[i]; handle(cur.ev); S.vclock = { ts: evNow, at: performance.now(), speed }; i++;
     if (i >= rec.events.length) { replayTimer = null; S.running = false; setRunning(false); flushPending(); return; }
     replayTimer = setTimeout(step, Math.min(4000, (rec.events[i].t - cur.t) / speed));
   };
@@ -786,7 +949,7 @@ function flushPending() { const p = pending; pending = []; p.forEach(ingest); }
 
 if (VS) {
   document.body.classList.add('vs');
-  $('#hint').innerHTML = 'Escuchando tus sesiones de Claude Code…<br>Escribe algo en el chat de Claude y aquí aparecerán el agente, sus subagentes y sus herramientas.';
+  $('#hint').innerHTML = 'Escuchando tus sesiones de Claude Code…<br>Escribe algo en el chat de Claude: cada agente aparece como un robot y verás en vivo qué herramienta usa.';
   $('#session').onclick = () => VS.postMessage({ cmd: 'pick' });
   window.addEventListener('message', e => {
     const m = e.data;
