@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa de Odoo</title>
+<style>
+  :root { --bg: #070a14; --bg2: #0d1222; --panel: rgba(16,22,40,.95); --text: #dfe6f5; --muted: #7d89a6; --border: #233050;
+          --custom: #5fb4ff; --core: #6f7a96; --ent: #f2b84b; --anc: #3fcf8e; --desc: #ff8a65; --accent: #d9774f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; overflow: hidden; }
+  #top { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; gap: 10px; align-items: center; padding: 10px 14px; flex-wrap: wrap;
+         background: linear-gradient(var(--bg) 60%, transparent); }
+  h1 { margin: 0; font-size: 14px; }
+  .tabs { display: flex; gap: 4px; }
+  .btn { background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--custom); }
+  .btn.on { background: #1a2644; border-color: var(--custom); color: var(--custom); }
+  input[type=search] { background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 5px 10px; font: inherit; width: 220px; }
+  #stats { color: var(--muted); font-size: 12px; }
+  .grow { flex: 1; }
+  label.chk { color: var(--muted); font-size: 12px; display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  #graph { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  #graph.drag { cursor: grabbing; }
+  #legend { position: fixed; left: 14px; bottom: 12px; color: var(--muted); font-size: 11px; display: flex; gap: 14px; }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  #models { position: fixed; top: 54px; left: 0; right: 0; bottom: 0; display: none; }
+  body.mdl #models { display: flex; } body.mdl #graph, body.mdl #legend, body.mdl .gonly { display: none; }
+  body:not(.mdl) .monly { display: none; }
+  #mlist { width: 300px; overflow: auto; border-right: 1px solid var(--border); padding: 6px; }
+  .mi { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  .mi:hover, .mi.on { background: #16203a; }
+  .mi .n { font-family: ui-monospace, Menlo, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mi .c { color: var(--custom); font-size: 11px; flex: none; }
+  .sec { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; margin: 10px 8px 4px; }
+  #mdetail { flex: 1; overflow: auto; padding: 14px 22px 40px; }
+  #mdetail h2 { margin: 0 0 4px; font-family: ui-monospace, Menlo, monospace; font-size: 17px; }
+  .sub { color: var(--muted); margin-bottom: 14px; }
+  .chain { position: relative; padding-left: 26px; }
+  .chain:before { content: ''; position: absolute; left: 9px; top: 8px; bottom: 8px; width: 2px; background: var(--border); }
+  .card { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .card:before { content: ''; position: absolute; left: -22px; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: var(--core); border: 2px solid var(--bg); }
+  .card.custom { border-color: #2d4d7a; } .card.custom:before { background: var(--custom); }
+  .card.define:before { background: var(--anc); width: 14px; height: 14px; left: -23px; }
+  .card .h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .card .m { font-weight: 700; } .card.custom .m { color: var(--custom); }
+  .tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #1d2742; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .tag.def { background: #143a2a; color: var(--anc); }
+  .file { color: var(--muted); font-family: ui-monospace, Menlo, monospace; font-size: 11px; cursor: pointer; }
+  .file:hover { color: var(--text); text-decoration: underline; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .chip { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 2px 7px; border-radius: 10px; background: #111a30; border: 1px solid var(--border); cursor: pointer; }
+  .chip b { font-weight: 500; color: var(--muted); }
+  .chip:hover { border-color: var(--custom); }
+  .meth { color: var(--muted); font-size: 11px; margin-top: 6px; font-family: ui-monospace, Menlo, monospace; }
+  #side { position: fixed; top: 54px; right: 12px; width: min(360px, calc(100% - 24px)); max-height: calc(100% - 70px); overflow: auto; z-index: 6;
+          background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: none; }
+  #side.open { display: block; }
+  #side h2 { margin: 0 24px 2px 0; font-size: 15px; font-family: ui-monospace, Menlo, monospace; }
+  #side h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); margin: 12px 0 5px; }
+  #side .x { position: absolute; top: 10px; right: 10px; }
+  .link { color: var(--custom); cursor: pointer; } .link:hover { text-decoration: underline; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+  .ask { margin-top: 10px; }
+</style>
+</head>
+<body>
+<canvas id="graph"></canvas>
+<div id="loading">Analizando módulos y modelos…</div>
+<div id="top">
+  <h1>🗺️ Mapa de Odoo</h1>
+  <div class="tabs"><button class="btn on" id="tMod">Módulos</button><button class="btn" id="tMdl">Modelos</button></div>
+  <input type="search" id="q" placeholder="Buscar módulo…">
+  <label class="chk gonly"><input type="checkbox" id="deps" checked> dependencias de Odoo</label>
+  <span id="stats"></span>
+  <div class="grow"></div>
+  <button class="btn gonly" id="fit">Centrar</button>
+  <button class="btn" id="refresh">↻ Actualizar</button>
+</div>
+<div id="legend"><span><i style="background:var(--custom)"></i>tus módulos</span><span><i style="background:var(--ent)"></i>enterprise</span><span><i style="background:var(--core)"></i>Odoo</span>
+  <span><i style="background:var(--anc)"></i>depende de</span><span><i style="background:var(--desc)"></i>lo usan</span><span>· pasa el mouse o haz clic en un módulo</span></div>
+<div id="models"><div id="mlist"></div><div id="mdetail"></div></div>
+<div id="side"><button class="btn x" id="close">✕</button><div id="sbody"></div></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const VS = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
+const post = m => VS && VS.postMessage(m);
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+let D = null, G = null, hover = null, sel = null, query = '';
+const cam = { x: 0, y: 0, s: 1 };
+let W = 0, H = 0, dpr = 1;
+const ctx = $('#graph').getContext('2d');
+
+// ---------- Datos ----------
+function levelOf(mods) {
+  const memo = {}, visiting = new Set();
+  const lv = m => {
+    if (memo[m] != null) return memo[m];
+    if (visiting.has(m) || !mods[m]) return 0;
+    visiting.add(m);
+    const deps = mods[m].depends.filter(d => G.shown.has(d));
+    const v = deps.length ? 1 + Math.max(...deps.map(lv)) : 0;
+    visiting.delete(m); return memo[m] = v;
+  };
+  return lv;
+}
+
+function build() {
+  const mods = D.modules, showDeps = $('#deps').checked;
+  const shown = new Set(Object.keys(mods).filter(m => mods[m].custom));
+  if (showDeps) for (const m of [...shown]) for (const d of mods[m].depends) if (mods[d]) shown.add(d);
+  G = { shown, nodes: {}, edges: [] };
+  const lv = levelOf(mods), cols = {};
+  for (const m of shown) { const l = lv(m); (cols[l] = cols[l] || []).push(m); }
+  ctx.font = '12px -apple-system, sans-serif';
+  const levels = Object.keys(cols).map(Number).sort((a, b) => a - b);
+  for (const l of levels) cols[l].sort((a, b) => (mods[b].custom - mods[a].custom) || a.localeCompare(b));
+  // ordenar cada columna por el promedio de posición de sus dependencias (menos cruces)
+  const pos = {};
+  for (let pass = 0; pass < 3; pass++) for (const l of levels) {
+    cols[l].forEach((m, i) => { const ds = mods[m].depends.filter(d => pos[d] != null); pos[m] = pass && ds.length ? ds.reduce((s, d) => s + pos[d], 0) / ds.length + i * 1e-3 : i; });
+    cols[l].sort((a, b) => pos[a] - pos[b]); cols[l].forEach((m, i) => pos[m] = i);
+  }
+  let x = 0;
+  for (const l of levels) {
+    const col = cols[l], w = Math.max(...col.map(m => ctx.measureText(m).width)) + 30;
+    col.forEach((m, i) => { const tw = ctx.measureText(m).width + 26; G.nodes[m] = { m, x, y: (i - (col.length - 1) / 2) * 32, w: tw, h: 24, level: l }; });
+    x += w + 90;
+  }
+  for (const m of shown) for (const d of mods[m].depends) if (G.nodes[d]) G.edges.push([m, d]);
+  // ancestros (de qué depende) y descendientes (quién lo usa)
+  G.dependents = {}; for (const [a, b] of G.edges) (G.dependents[b] = G.dependents[b] || []).push(a);
+  $('#stats').textContent = `${Object.values(mods).filter(v => v.custom).length} módulos propios · ${shown.size} en el mapa · ${Object.keys(D.models).length} modelos analizados`;
+  fit();
+}
+
+function closure(m, next) { const out = new Set(), st = [m]; while (st.length) { const c = st.pop(); for (const n of (next(c) || [])) if (!out.has(n) && G.nodes[n]) { out.add(n); st.push(n); } } return out; }
+
+// ---------- Dibujo ----------
+function resize() { dpr = devicePixelRatio || 1; const c = $('#graph'); W = c.clientWidth; H = c.clientHeight; c.width = W * dpr; c.height = H * dpr; }
+function fit() {
+  if (!G) return; const ns = Object.values(G.nodes); if (!ns.length) return;
+  const x0 = Math.min(...ns.map(n => n.x)) - 20, x1 = Math.max(...ns.map(n => n.x + n.w)) + 20, y0 = Math.min(...ns.map(n => n.y)) - 30, y1 = Math.max(...ns.map(n => n.y)) + 30;
+  cam.s = Math.max(.2, Math.min(1.3, W / (x1 - x0), (H - 110) / (y1 - y0))); cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2 - 10 / cam.s;
+}
+const toWorld = (sx, sy) => [(sx - W / 2) / cam.s + cam.x, (sy - H / 2) / cam.s + cam.y];
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function color(m) { const v = D.modules[m]; return v.custom ? '#5fb4ff' : v.enterprise ? '#f2b84b' : '#6f7a96'; }
+
+function draw(now) {
+  const g = ctx; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const bg = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * .8); bg.addColorStop(0, '#101830'); bg.addColorStop(1, '#05070f');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  if (!G) return requestAnimationFrame(draw);
+  g.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (W / 2 - cam.x * cam.s), dpr * (H / 2 - cam.y * cam.s));
+  const focus = hover || sel;
+  const anc = focus ? closure(focus, m => D.modules[m].depends) : null, desc = focus ? closure(focus, m => G.dependents[m]) : null;
+  const q = query.toLowerCase(), match = m => !q || m.toLowerCase().includes(q);
+  // aristas
+  for (const [a, b] of G.edges) {
+    const A = G.nodes[a], B = G.nodes[b];
+    const onA = focus && ((a === focus || desc.has(a)) && (b === focus || desc.has(b) || false)), hiDesc = focus && (a === focus ? false : desc.has(a) && (b === focus || desc.has(b)));
+    const hiAnc = focus && (a === focus || anc.has(a)) && anc.has(b);
+    const hl = hiAnc ? '#3fcf8e' : hiDesc || (focus && b === focus) ? '#ff8a65' : null;
+    g.strokeStyle = hl || (D.modules[a].custom ? 'rgba(95,180,255,.35)' : 'rgba(120,135,170,.18)');
+    g.globalAlpha = focus && !hl ? .25 : 1; g.lineWidth = hl ? 2 : 1;
+    const x1 = A.x, y1 = A.y, x2 = B.x + B.w, y2 = B.y, mx = (x1 + x2) / 2;
+    g.beginPath(); g.moveTo(x1, y1); g.bezierCurveTo(mx, y1, mx, y2, x2, y2); g.stroke();
+    if (hl) { // partícula que viaja hacia la dependencia
+      const t = (now / 1400 + (x1 + y1) * .001) % 1, u = 1 - t;
+      const px = u * u * u * x1 + 3 * u * u * t * mx + 3 * u * t * t * mx + t * t * t * x2, py = u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2;
+      g.fillStyle = hl; g.beginPath(); g.arc(px, py, 2.5, 0, Math.PI * 2); g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+  // nodos
+  g.font = '12px -apple-system, sans-serif'; g.textBaseline = 'middle';
+  for (const n of Object.values(G.nodes)) {
+    const c = color(n.m), isF = n.m === focus, inA = anc && anc.has(n.m), inD = desc && desc.has(n.m);
+    g.globalAlpha = (focus && !isF && !inA && !inD) || !match(n.m) ? .25 : 1;
+    rr(n.x, n.y - n.h / 2, n.w, n.h, 12);
+    g.fillStyle = D.modules[n.m].custom ? 'rgba(20,34,62,.96)' : 'rgba(16,20,34,.96)'; g.fill();
+    g.lineWidth = isF ? 2.5 : 1.4; g.strokeStyle = isF ? '#fff' : inA ? '#3fcf8e' : inD ? '#ff8a65' : c;
+    if (isF || (q && match(n.m))) { g.shadowColor = c; g.shadowBlur = 14; }
+    g.stroke(); g.shadowBlur = 0;
+    g.fillStyle = D.modules[n.m].custom ? '#e8f1ff' : '#aab3c9'; g.fillText(n.m, n.x + 13, n.y + 1);
+  }
+  g.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+
+function hit(sx, sy) { if (!G) return null; const [x, y] = toWorld(sx, sy); for (const n of Object.values(G.nodes)) if (x >= n.x && x <= n.x + n.w && Math.abs(y - n.y) <= n.h / 2) return n.m; return null; }
+
+// ---------- Panel de módulo ----------
+function modelsOf(m) {
+  const out = [];
+  for (const [model, es] of Object.entries(D.models)) for (const e of es) if (e.module === m) out.push([model, e]);
+  return out.sort((a, b) => (a[1].kind === 'define' ? 0 : 1) - (b[1].kind === 'define' ? 0 : 1) || a[0].localeCompare(b[0]));
+}
+function showModule(m) {
+  sel = m; const v = D.modules[m], b = $('#sbody'); b.replaceChildren();
+  b.append(el('h2', null, m), el('div', 'sub', `${v.custom ? 'tu módulo' : v.enterprise ? 'enterprise' : 'Odoo'} · ${v.version || 'sin versión'}${v.installable === false ? ' · no instalable' : ''}`));
+  if (v.summary) b.append(el('div', null, v.summary));
+  const open = el('div', 'link ask', '↗ Abrir __manifest__.py'); open.onclick = () => post({ cmd: 'openFile', path: v.path + '/__manifest__.py' }); b.append(open);
+  const list = (title, arr) => { if (!arr.length) return; b.append(el('h3', null, `${title} (${arr.length})`)); const c = el('div', 'chips'); arr.forEach(x => { const ch = el('span', 'chip', x); ch.onclick = () => D.modules[x] && showModule(x); c.append(ch); }); b.append(c); };
+  list('Depende de', v.depends);
+  list('Lo usan', Object.keys(D.modules).filter(x => D.modules[x].depends.includes(m)).sort());
+  const ms = modelsOf(m);
+  if (ms.length) {
+    b.append(el('h3', null, `Modelos (${ms.length})`));
+    const c = el('div', 'chips');
+    ms.forEach(([model, e]) => { const ch = el('span', 'chip'); ch.innerHTML = `${e.kind === 'define' ? '✦ ' : ''}${model} <b>+${e.fields.length}</b>`; ch.title = e.kind === 'define' ? 'lo define' : 'lo extiende'; ch.onclick = () => { setTab(true); showModel(model); }; c.append(ch); });
+    b.append(c);
+  } else if (!D.scanned.includes(m)) b.append(el('div', 'sub', 'Modelos no analizados (no lo usa ninguno de tus módulos).'));
+  $('#side').classList.add('open');
+}
+
+// ---------- Vista de modelos ----------
+function depth() { const memo = {}; const f = (m, seen = new Set()) => { if (memo[m] != null) return memo[m]; if (seen.has(m) || !D.modules[m]) return 0; seen.add(m); const ds = D.modules[m].depends; return memo[m] = ds.length ? 1 + Math.max(...ds.map(d => f(d, seen))) : 0; }; return f; }
+function renderModelList() {
+  const L = $('#mlist'); L.replaceChildren();
+  const q = query.toLowerCase();
+  const touched = [], rest = [];
+  for (const [model, es] of Object.entries(D.models)) {
+    if (q && !model.toLowerCase().includes(q)) continue;
+    const c = es.filter(e => D.modules[e.module] && D.modules[e.module].custom).length;
+    (c ? touched : rest).push([model, c]);
+  }
+  touched.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); rest.sort((a, b) => a[0].localeCompare(b[0]));
+  const add = ([model, c]) => { const it = el('div', 'mi' + (model === G.model ? ' on' : '')); it.append(el('span', 'n', model)); if (c) it.append(el('span', 'c', `${c} tuyo${c > 1 ? 's' : ''}`)); it.onclick = () => showModel(model); L.append(it); };
+  L.append(el('div', 'sec', `Tocados por tus módulos (${touched.length})`)); touched.forEach(add);
+  if (q) { L.append(el('div', 'sec', `Otros (${rest.length})`)); rest.slice(0, 300).forEach(add); }
+  else L.append(el('div', 'sec', `+${rest.length} modelos más: búscalos arriba`));
+  if (!G.model && touched[0]) showModel(touched[0][0]);
+}
+function showModel(model) {
+  G.model = model; renderModelList();
+  const es = [...D.models[model]], dep = depth();
+  es.sort((a, b) => (a.kind === 'define' ? -1 : 0) - (b.kind === 'define' ? -1 : 0) || dep(a.module) - dep(b.module) || a.module.localeCompare(b.module));
+  const d = $('#mdetail'); d.replaceChildren();
+  const mine = es.filter(e => D.modules[e.module] && D.modules[e.module].custom);
+  const allFields = new Set(es.flatMap(e => e.fields.map(f => f[0])));
+  d.append(el('h2', null, model), el('div', 'sub', `${es.length} clase(s) en ${new Set(es.map(e => e.module)).size} módulo(s) · ${allFields.size} campos declarados · ${mine.length} de tus módulos lo tocan`));
+  const chain = el('div', 'chain');
+  for (const e of es) {
+    const v = D.modules[e.module] || {}, card = el('div', 'card' + (v.custom ? ' custom' : '') + (e.kind === 'define' ? ' define' : ''));
+    const h = el('div', 'h'); h.append(el('span', 'm', e.module), el('span', 'tag' + (e.kind === 'define' ? ' def' : ''), e.kind === 'define' ? 'define' : 'extiende'));
+    const f = el('span', 'file', `${e.cls} · ${e.file.split('/').slice(-2).join('/')}:${e.line}`); f.onclick = () => post({ cmd: 'openFile', path: e.file, line: e.line }); h.append(f);
+    card.append(h);
+    if (e.mixins && e.mixins.length) card.append(el('div', 'meth', 'hereda de: ' + e.mixins.join(', ')));
+    if (e.fields.length) { const c = el('div', 'chips'); e.fields.forEach(([n, t, line]) => { const ch = el('span', 'chip'); ch.innerHTML = `${n} <b>${t}</b>`; ch.onclick = () => post({ cmd: 'openFile', path: e.file, line }); c.append(ch); }); card.append(c); }
+    const meth = e.methods.filter(m => !m.startsWith('__'));
+    if (meth.length) card.append(el('div', 'meth', 'métodos: ' + meth.slice(0, 24).join(', ') + (meth.length > 24 ? ` … +${meth.length - 24}` : '')));
+    chain.append(card);
+  }
+  d.append(chain);
+  const ask = el('button', 'btn ask', '💬 Preguntar a Claude sobre este modelo');
+  ask.onclick = () => post({ cmd: 'ask', text: `Explícame cómo está compuesto el modelo ${model} en este proyecto: qué lo define, qué agrega cada uno de mis módulos (${mine.map(e => e.module).join(', ') || 'ninguno'}), y si ves conflictos entre overrides (métodos sobrescritos en varios módulos sin super(), campos redefinidos). Usa el código del proyecto.` });
+  d.append(ask);
+}
+
+// ---------- Interacción ----------
+function setTab(models) {
+  document.body.classList.toggle('mdl', models); $('#tMdl').classList.toggle('on', models); $('#tMod').classList.toggle('on', !models);
+  $('#q').placeholder = models ? 'Buscar modelo…' : 'Buscar módulo…'; $('#side').classList.remove('open'); sel = null;
+  if (models && D) renderModelList();
+}
+$('#tMod').onclick = () => setTab(false); $('#tMdl').onclick = () => setTab(true);
+$('#q').oninput = e => {
+  query = e.target.value.trim();
+  if (document.body.classList.contains('mdl')) return renderModelList();
+  const n = G && Object.values(G.nodes).find(n => n.m.toLowerCase().includes(query.toLowerCase()));
+  if (n && query) { cam.x = n.x + n.w / 2; cam.y = n.y; cam.s = Math.max(cam.s, 1); }
+};
+$('#deps').onchange = () => D && build();
+$('#fit').onclick = fit;
+$('#refresh').onclick = () => { $('#loading').style.display = 'flex'; post({ cmd: 'refresh' }); };
+$('#close').onclick = () => { $('#side').classList.remove('open'); sel = null; };
+const cv = $('#graph'); let drag = null;
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; cv.classList.add('drag'); } cam.x -= dx / cam.s; cam.y -= dy / cam.s; drag.x = e.clientX; drag.y = e.clientY; }
+  else { hover = hit(e.clientX, e.clientY); cv.style.cursor = hover ? 'pointer' : ''; }
+});
+cv.addEventListener('pointerup', e => { cv.classList.remove('drag'); if (drag && !drag.moved) { const m = hit(e.clientX, e.clientY); m ? showModule(m) : ($('#side').classList.remove('open'), sel = null); } drag = null; });
+cv.addEventListener('pointerleave', () => hover = null);
+cv.addEventListener('wheel', e => { e.preventDefault(); const [wx, wy] = toWorld(e.clientX, e.clientY); cam.s = Math.max(.15, Math.min(3, cam.s * Math.exp(-e.deltaY * .0015))); cam.x = wx - (e.clientX - W / 2) / cam.s; cam.y = wy - (e.clientY - H / 2) / cam.s; }, { passive: false });
+
+window.addEventListener('message', e => {
+  const m = e.data;
+  if (m.type === 'data') { D = m.data; $('#loading').style.display = 'none'; build(); if (document.body.classList.contains('mdl')) renderModelList(); }
+  if (m.type === 'error') { $('#loading').textContent = m.text; }
+  if (m.type === 'focusModel') { setTab(true); if (D && D.models[m.model]) showModel(m.model); }
+});
+window.addEventListener('resize', () => { resize(); fit(); });
+resize(); requestAnimationFrame(draw);
+post({ cmd: 'ready' });
+</script>
+</body>
+</html>

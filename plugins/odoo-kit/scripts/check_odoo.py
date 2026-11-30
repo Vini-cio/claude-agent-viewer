@@ -295,7 +295,66 @@ def pylint_odoo(path):
     return found[:15]
 
 
+OCA_STATUS = ("Alpha", "Beta", "Production/Stable", "Mature")
+
+
+def check_oca(root):
+    """Reglas de la OCA para un módulo completo. Devuelve [(archivo, Problem)]."""
+    out = []
+    man_path = os.path.join(root, "__manifest__.py")
+    man = read_manifest(root) or {}
+
+    def mline(key):
+        return find_line(man_path, r"[\"']" + key + r"[\"']\s*:") or 1
+
+    def add(file, msg, line=None, level="error"):
+        p = at(msg, line)
+        p.level = level
+        out.append((file, p))
+
+    version = str(man.get("version", ""))
+    if not re.match(r"^\d+\.0\.\d+\.\d+\.\d+$", version):
+        add(man_path, f"OCA: la versión debe ser <serie>.x.y.z, por ejemplo 18.0.1.0.0 (ahora: '{version}').", mline("version"))
+    if man.get("license") not in ("AGPL-3", "LGPL-3"):
+        add(man_path, f"OCA: la licencia debe ser AGPL-3 o LGPL-3 (ahora: '{man.get('license', '')}').", mline("license"))
+    if "Odoo Community Association (OCA)" not in str(man.get("author", "")):
+        add(man_path, "OCA: 'author' debe incluir 'Odoo Community Association (OCA)'.", mline("author"))
+    if not str(man.get("website", "")).startswith("https://github.com/OCA/"):
+        add(man_path, "OCA: 'website' debe ser la URL del repo de la OCA (https://github.com/OCA/<repo>).", mline("website"))
+    if man.get("development_status") not in OCA_STATUS:
+        add(man_path, "OCA (recomendado): agrega 'development_status' (Alpha, Beta, Production/Stable o Mature).", mline("name"), "info")
+    if not man.get("summary"):
+        add(man_path, "OCA (recomendado): agrega 'summary', una línea que describa el módulo.", mline("name"), "info")
+    readme = os.path.join(root, "readme")
+    for frag, required in (("DESCRIPTION", True), ("CONTRIBUTORS", True), ("USAGE", False)):
+        if not any(os.path.isfile(os.path.join(readme, frag + ext)) for ext in (".md", ".rst")):
+            if frag == "DESCRIPTION":
+                add(man_path, f"OCA: falta readme/{frag}.md.")
+            elif required:
+                add(man_path, f"OCA: falta readme/{frag}.md.", None, "warning")
+            else:
+                add(man_path, f"OCA (recomendado): agrega readme/{frag}.md.", None, "info")
+    if not os.path.isfile(os.path.join(root, "README.rst")):
+        add(man_path, "OCA: falta README.rst (lo genera pre-commit / oca-gen-addon-readme a partir de readme/).", None, "warning")
+    if not os.path.isfile(os.path.join(root, "static", "description", "icon.png")):
+        add(man_path, "OCA: falta static/description/icon.png (pre-commit de la OCA lo agrega).", None, "warning")
+    if not os.path.isdir(os.path.join(root, "tests")):
+        add(man_path, "OCA (recomendado): el módulo no tiene tests/.", None, "info")
+    repo = os.path.dirname(root)
+    if not os.path.isfile(os.path.join(repo, ".pre-commit-config.yaml")):
+        add(man_path, "OCA: el repo no tiene .pre-commit-config.yaml (plantilla oca-addons-repo-template).", None, "warning")
+    return out
+
+
 def main():
+    # Modo OCA: check_odoo.py --oca <carpeta_del_módulo>  → [{file, message, line}]
+    if len(sys.argv) >= 3 and sys.argv[1] == "--oca":
+        root = module_root(os.path.join(sys.argv[2], "__manifest__.py")) or sys.argv[2]
+        if not os.path.isfile(os.path.join(root, "__manifest__.py")):
+            print("[]")
+            return 0
+        print(json.dumps([{"file": f, "message": str(p), "line": p.line, "level": getattr(p, "level", "error")} for f, p in check_oca(root)], ensure_ascii=False))
+        return 0
     # Modo editor: check_odoo.py --json <archivo>  → lista JSON [{message, line}] en stdout
     as_json = len(sys.argv) >= 3 and sys.argv[1] == "--json"
     if as_json:

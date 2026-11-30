@@ -78,7 +78,8 @@ def main():
             lines.append(f"- Ojo: {', '.join(missing[:3])} no está en addons_path de {conf}.")
     lines.append("- odoo-kit revisa cada .py/.xml/ir.model.access.csv que edites (imports, manifest, attrs, <list>…). "
                  "Subagentes: odoo-kit:odoo-reviewer, odoo-kit:odoo-migrator, odoo-kit:odoo-test-writer. "
-                 "Skills: /odoo-kit:new-module, /odoo-kit:init.")
+                 "Skills: /odoo-kit:new-module, /odoo-kit:init, /odoo-kit:oca-check. "
+                 "Si el servidor MCP odoo está conectado, usa sus herramientas odoo_* (solo lectura) para confirmar campos, vistas finales y módulos instalados en vez de adivinar.")
     print("\n".join(lines))
     return 0
 

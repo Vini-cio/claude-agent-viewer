@@ -47,6 +47,18 @@
 
   /* ---------- vistas ---------- */
   body.vs #bar { display: none; }
+  body:not(.odoo) .odooonly { display: none; }
+  .btn.odoo { border-color: #4b3a6e; }
+  .btn.odoo:hover { border-color: #c39bff; }
+  #toasts { position: fixed; left: 14px; bottom: 140px; z-index: 7; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: min(460px, calc(100% - 28px)); }
+  .toast { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid #c39bff; border-radius: 8px; padding: 7px 12px; font-size: 12.5px;
+           box-shadow: 0 6px 20px rgba(0,0,0,.4); animation: tin .3s ease-out; transition: opacity .6s, transform .6s; }
+  .toast.out { opacity: 0; transform: translateX(-12px); }
+  @keyframes tin { from { opacity: 0; transform: translateY(8px); } }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .odoo-mod { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; background: var(--code); }
+  .odoo-mod b { color: #c39bff; }
+  .warn-list { color: #ffb86b; font-size: 12px; margin: 4px 0 0 0; padding-left: 18px; }
   body:not(.vs) .vsonly { display: none; }
   #graph { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   #graph.drag { cursor: grabbing; }
@@ -116,6 +128,9 @@
   <div class="grow"></div>
   <div class="btns">
     <button class="btn vsonly" id="session" title="Elegir otra sesión de Claude Code">Sesión…</button>
+    <button class="btn odoo odooonly" id="oTest" title="Ejecutar los tests de un módulo en tu base de pruebas">🧪 Tests</button>
+    <button class="btn odoo odooonly" id="oMap" title="Mapa de módulos y modelos">🗺️ Mapa</button>
+    <button class="btn odoo odooonly" id="oConnect" title="Darle a Claude acceso de solo lectura a tu Odoo">🔌 Conectar</button>
     <button class="btn on" id="vGraph">Escena</button>
     <button class="btn" id="vTree">Árbol</button>
     <button class="btn" id="fit" title="Volver a encuadrar todo">Centrar</button>
@@ -130,6 +145,7 @@
 </div>
 
 <div id="ask" title="Clic para ver tu mensaje completo"><span class="who">🧑 Tú</span><div class="q"></div></div>
+<div id="toasts"></div>
 <div id="panel"><button class="btn x" id="close">✕</button><div id="pbody"></div></div>
 
 <form id="bar">
@@ -154,6 +170,9 @@ let replayTimer = null;
 const VS = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;  // dentro de VS Code
 let evNow = Date.now();   // hora del evento que se está procesando (real si viene del transcript)
 let pending = [];         // eventos en vivo que llegan mientras se repite una ejecución
+const odooInfo = new Map();     // tool_use_id de una edición de Claude → {module, category, icon, label, update, file}
+const odooFileProblems = new Map(); // archivo → avisos de la última revisión
+let camTarget = null;           // doble clic en un robot: la cámara se acerca a él
 
 // Quita bloques que el editor agrega al mensaje (selección, archivo abierto, recordatorios)
 const cleanPrompt = t => String(t || '').replace(/<(ide_selection|ide_opened_file|system-reminder|pasted_content)[^>]*>[\s\S]*?<\/\1>/g, '').trim();
@@ -394,7 +413,7 @@ function autoFit(k) {
   for (const id of S.order) {
     const a = S.nodes.get(id), s = a.scale;
     x0 = Math.min(x0, a.tx - 200 * s); x1 = Math.max(x1, a.tx + 340 * s);
-    y0 = Math.min(y0, a.ty - 175 * s); y1 = Math.max(y1, a.ty + 150 * s);
+    y0 = Math.min(y0, a.ty - 175 * s); y1 = Math.max(y1, a.ty + ((a.id === 'root' && S.odooPill) ? 195 : 150) * s);
   }
   const top = uiTop, bottom = (tl ? tl.h : 0) + (VS ? 0 : 84) + 10, panelW = (openNode && W > 900) ? 440 : 0;
   const s = Math.max(.25, Math.min(1.2, (W - panelW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
@@ -484,6 +503,11 @@ function drawRobot(g, a, now) {
   const bounce = a.bounceT ? Math.max(0, 1 - (now - a.bounceT) / 450) : 0;
   const fl = (working ? Math.sin(now / 170 + ph) * 3 : Math.sin(now / 1000 + ph) * 2) - Math.sin(bounce * Math.PI) * 12
            - (party ? Math.abs(Math.sin(now / 160)) * 8 : 0);
+  // se inclina hacia donde vuela
+  const vx = a.px == null ? 0 : a.x - a.px; a.px = a.x;
+  a.tilt = (a.tilt || 0) + (Math.max(-.35, Math.min(.35, vx * .035)) - (a.tilt || 0)) * .2;
+  const moving = Math.abs(vx) > .6;
+  const alarm = a.alarmT && now - a.alarmT < 3200;
   g.save(); g.translate(a.x, a.y); g.scale(sc, sc);
   const base = working ? 1 : .92; g.globalAlpha = base;
 
@@ -513,11 +537,11 @@ function drawRobot(g, a, now) {
   g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 44, 24 - fl * .6, 6, 0, 0, TAU); g.fill();
 
   a.mouth = [a.x, a.y + sc * (fl - 8 - 22)];
-  g.translate(0, fl - 8);
+  g.translate(0, fl - 8); g.rotate(a.tilt);
   const outline = hov ? '#ffffff' : col;
 
   // propulsor (flota en vez de tener piernas)
-  const jetH = 12 + (working ? Math.sin(now / 55) * 3 + 4 : 0);
+  const jetH = 12 + (working || moving ? Math.sin(now / 55) * 3 + 4 : 0) + (moving ? 10 : 0);
   const jet = g.createLinearGradient(0, 33, 0, 33 + jetH);
   jet.addColorStop(0, col + (working ? 'ee' : '88')); jet.addColorStop(1, 'transparent');
   g.fillStyle = jet; g.beginPath(); g.moveTo(-8, 33); g.lineTo(8, 33); g.lineTo(0, 33 + jetH); g.closePath(); g.fill();
@@ -526,12 +550,17 @@ function drawRobot(g, a, now) {
   const bodyG = g.createLinearGradient(0, -4, 0, 34); bodyG.addColorStop(0, '#34416a'); bodyG.addColorStop(1, '#171e36');
   roundRect(g, -21, -4, 42, 38, 12); g.fillStyle = bodyG; g.fill();
   g.lineWidth = hov ? 3 : 2; g.strokeStyle = outline; g.stroke();
-  // panza: ecualizador que se mueve al trabajar
+  // panza: ecualizador que se mueve al trabajar (el robot de Odoo lleva un matraz)
   roundRect(g, -12, 5, 24, 19, 5); g.fillStyle = '#0b1020'; g.fill();
-  g.fillStyle = col;
-  for (let i = 0; i < 3; i++) {
-    const hgt = working ? 3 + Math.abs(Math.sin(now / 120 + i * 1.3 + ph)) * 12 : 3;
-    roundRect(g, -8 + i * 6, 21 - hgt, 4, hgt, 1.5); g.fill();
+  if (a.tester) {
+    g.save(); g.translate(0, 14 + (working ? Math.sin(now / 90) * 1.2 : 0)); g.rotate(working ? Math.sin(now / 160) * .25 : 0);
+    emoji(g, '🧪', 0, 0, 13); g.restore();
+  } else {
+    g.fillStyle = col;
+    for (let i = 0; i < 3; i++) {
+      const hgt = working ? 3 + Math.abs(Math.sin(now / 120 + i * 1.3 + ph)) * 12 : 3;
+      roundRect(g, -8 + i * 6, 21 - hgt, 4, hgt, 1.5); g.fill();
+    }
   }
 
   // brazos (delante del cuerpo) con poses según el estado
@@ -540,6 +569,7 @@ function drawRobot(g, a, now) {
   else if (party) { L = 2.6 - Math.sin(now / 90) * .4; R = -2.6 + Math.sin(now / 90) * .4; }
   else if (working && a.busy) { R = -2.2 + Math.sin(now / 130 + ph) * .35; L = .55 + Math.sin(now / 260 + ph) * .15; }
   else if (thinking) { R = -2.75 + Math.sin(now / 90) * .08; }
+  if (alarm) { L = 2.4 + Math.sin(now / 70) * .25; R = -2.4 - Math.sin(now / 70) * .25; }  // manos a la cabeza
   drawArm(g, -1, L, col); drawArm(g, 1, R, col);
 
   // cuello y cabeza
@@ -554,13 +584,25 @@ function drawRobot(g, a, now) {
   roundRect(g, -21, -47, 42, 31, 10); g.fillStyle = '#0b1020'; g.fill();
   g.fillStyle = 'rgba(255,255,255,.07)';  // reflejo de la pantalla
   g.beginPath(); g.moveTo(-17, -45); g.lineTo(-2, -45); g.lineTo(-13, -19); g.lineTo(-19, -19); g.closePath(); g.fill();
-  drawFace(g, a, now, col, working, err, thinking, party);
+  drawFace(g, a, now, col, working, err, thinking, party, alarm);
+  if (alarm) {  // gota de sudor
+    const k = ((now - a.alarmT) % 1100) / 1100;
+    g.fillStyle = '#7cc8ff'; g.globalAlpha = 1 - k;
+    g.beginPath(); g.moveTo(25, -40 + k * 16); g.quadraticCurveTo(31, -30 + k * 16, 25, -27 + k * 16); g.quadraticCurveTo(19, -30 + k * 16, 25, -40 + k * 16); g.fill();
+    g.globalAlpha = base;
+  }
 
   // antena
   g.strokeStyle = '#cfd8ee'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -54); g.lineTo(0, -65); g.stroke();
   const bulb = err ? COL.err : !working ? COL.ok : (Math.floor(now / 380 + ph) % 2 ? col : '#ffffff');
   g.shadowColor = bulb; g.shadowBlur = working ? 16 : 6; g.fillStyle = bulb;
   g.beginPath(); g.arc(0, -69, 5, 0, TAU); g.fill(); g.shadowBlur = 0;
+  if (alarm) {  // signo de alerta sobre la antena
+    const b = Math.abs(Math.sin(now / 140)) * 5;
+    g.fillStyle = COL.err; g.shadowColor = COL.err; g.shadowBlur = 12;
+    g.beginPath(); g.arc(0, -92 - b, 10, 0, TAU); g.fill(); g.shadowBlur = 0;
+    g.fillStyle = '#fff'; g.font = `800 14px ${SANS}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 0, -91 - b);
+  }
 
   // chispas de celebración
   if (party) {
@@ -575,10 +617,13 @@ function drawRobot(g, a, now) {
   hits.push({ space: 'w', node: a, cx: a.x, cy: a.y - 14 * sc, r: 54 * sc });
 }
 
-function drawFace(g, a, now, col, working, err, thinking, party) {
-  // la mirada se mueve suave hacia su objetivo
+function drawFace(g, a, now, col, working, err, thinking, party, alarm) {
+  // la mirada se mueve suave hacia su objetivo; si el mouse está cerca, lo mira
   let tx = 0, ty = 0;
-  if (working && a.busy) { tx = 4; ty = -3; } else if (thinking) { tx = -3; ty = -4; }
+  const near = mouseW && Math.hypot(mouseW[0] - a.x, mouseW[1] - a.y) < 280;
+  if (alarm) { tx = Math.sin(now / 90) * 3; ty = 2; }
+  else if (working && a.busy) { tx = 4; ty = -3; } else if (thinking) { tx = -3; ty = -4; }
+  else if (near) { const dx = mouseW[0] - a.x, dy = mouseW[1] - (a.y - 30), d = Math.hypot(dx, dy) || 1; tx = dx / d * 4; ty = dy / d * 3; }
   else if (working) { tx = Math.sin(now / 1700 + a.phase) * 3; }
   a.lx = (a.lx || 0) + (tx - (a.lx || 0)) * .15; a.ly = (a.ly || 0) + (ty - (a.ly || 0)) * .15;
   if (now > a.blinkAt + 140) a.blinkAt = now + 1800 + Math.random() * 3500;
@@ -590,6 +635,12 @@ function drawFace(g, a, now, col, working, err, thinking, party) {
   if (err) {
     for (const ex of [-9, 9]) { g.beginPath(); g.moveTo(ex - 4, ey - 4); g.lineTo(ex + 4, ey + 4); g.moveTo(ex + 4, ey - 4); g.lineTo(ex - 4, ey + 4); g.stroke(); }
     g.beginPath(); g.arc(0, -19, 5, Math.PI * 1.15, Math.PI * 1.85); g.stroke();                                  // boca triste
+  } else if (alarm) {
+    for (const ex of [-9, 9]) { g.beginPath(); g.arc(ex + a.lx, ey, 4.2, 0, TAU); g.stroke(); }                   // ojos de susto
+    g.beginPath(); g.moveTo(-6, -21); for (let i = 1; i <= 4; i++) g.lineTo(-6 + i * 3, -21 + (i % 2 ? -2 : 0)); g.stroke();  // boca nerviosa
+  } else if (!working && near) {
+    for (const ex of [-9, 9]) { roundRect(g, ex - 3.5 + a.lx, ey - 5 + a.ly, 7, blink ? 2 : 11, 3); g.fill(); }    // te mira
+    g.beginPath(); g.arc(0, -26, 5, Math.PI * .15, Math.PI * .85); g.stroke();
   } else if (!working) {
     for (const ex of [-9, 9]) { g.beginPath(); g.arc(ex, ey + 3, 5, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }  // ojos felices ^ ^
     if (talking) talk(); else { g.beginPath(); g.arc(0, -26, party ? 6 : 5, Math.PI * .15, Math.PI * .85); g.stroke(); }  // sonrisa
@@ -614,7 +665,8 @@ function drawLabels(g, a, now) {
   g.fillText(fit(a.summary || '', 190), 0, 88);
   g.font = `11px ${SANS}`; g.fillStyle = COL.muted; g.globalAlpha = 1;
   const state = a.status === 'run' ? '' : a.status === 'error' ? ' · ✗ error' : ' · ✓ listo';
-  g.fillText(`${a.toolCount} herramientas · ${fmtDur((a.end || clock()) - a.start)}${state}`, 0, 105);
+  g.fillText(a.tester ? `${a.statsText || ''}${a.statsText ? ' · ' : ''}${fmtDur((a.end || Date.now()) - a.start)}${state}`
+                      : `${a.toolCount} herramientas · ${fmtDur((a.end || clock()) - a.start)}${state}`, 0, 105);
   // estante: las últimas 8 herramientas terminadas
   const list = a.shelf.slice(-8), extra = a.shelf.length - list.length, gap = 25, y = 136;
   const x0 = -(list.length - 1) * gap / 2;
@@ -624,8 +676,16 @@ function drawLabels(g, a, now) {
     const pop = t.shelfT ? easeBack((now - t.shelfT) / 350) : 1;
     g.save(); g.translate(x, y); g.scale(pop, pop);
     g.fillStyle = '#0d1324'; g.beginPath(); g.arc(0, 0, 11, 0, TAU); g.fill();
-    g.lineWidth = hover === t ? 2.5 : 1.6; g.strokeStyle = t.status === 'error' ? COL.err : hover === t ? '#fff' : t.color; g.stroke();
+    const oi = odooInfo.get(t.id), probs = oi ? (odooFileProblems.get(oi.file) || []) : [];
+    g.lineWidth = hover === t ? 2.5 : probs.length ? 2.4 : 1.6;
+    g.strokeStyle = t.status === 'error' || probs.length ? COL.err : hover === t ? '#fff' : t.color; g.stroke();
     emoji(g, t.icon, 0, 0, 11);
+    if (probs.length) {  // avisos del revisor de Odoo
+      g.fillStyle = COL.err; g.beginPath(); g.arc(8, -8, 6, 0, TAU); g.fill();
+      g.fillStyle = '#fff'; g.font = `800 9px ${SANS}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(probs.length), 8, -7.5);
+    } else if (oi && ['security', 'manifest', 'migration'].includes(oi.category)) {
+      emoji(g, oi.icon, 9, -9, 9);  // insignia: archivo delicado
+    }
     g.restore();
     hits.push({ space: 'w', node: t, cx: a.x + x * sc, cy: a.y + y * sc, r: 12 * sc });
   });
@@ -682,6 +742,24 @@ function wrap(g, text, maxW, maxLines) {
 }
 
 function drawBubble(g, a, now) {
+  // una alerta de Odoo se muestra unos segundos en un globo rojo, sin borrar lo que dijo el agente
+  if (a.alert && now - a.alert.t < 6500) {
+    const age = (now - a.alert.t) / 1000, sc = scl(a);
+    g.save(); g.globalAlpha = Math.min(1, age * 5) * Math.min(1, (6.5 - age) * 1.5);
+    g.font = `13px ${SANS}`;
+    const lines = wrap(g, a.alert.text, 240, 3), lh = 17;
+    const w = Math.max(...lines.map(l => g.measureText(l).width)) + 28, h = lines.length * lh + 16;
+    const my = (a.mouth || [a.x, a.y - 30 * sc])[1], tipX = a.x - 27 * sc, rx = a.x - 44 * sc, x = rx - w, y = my - h / 2;
+    const k = easeBack(age / .35); g.translate(tipX, my); g.scale(k, k); g.translate(-tipX, -my);
+    g.shadowColor = 'rgba(255,80,80,.45)'; g.shadowBlur = 16;
+    g.fillStyle = '#fff1f1'; roundRect(g, x, y, w, h, 13); g.fill(); g.shadowBlur = 0;
+    g.strokeStyle = COL.err; g.lineWidth = 1.5; g.stroke();
+    g.beginPath(); g.moveTo(rx - 2, my - 9); g.quadraticCurveTo(rx + 8, my - 3, tipX, my + 1); g.quadraticCurveTo(rx + 6, my + 5, rx - 2, my + 7); g.fill();
+    g.fillStyle = '#5a1010'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    lines.forEach((l, i) => g.fillText(l, x + 14, y + 8 + lh / 2 + i * lh + 1));
+    g.restore();
+    return;
+  }
   if (!a.bubble) return;
   const age = (now - a.bubbleT) / 1000, sc = scl(a), thinking = a.bubbleThinking;
   g.save();
@@ -828,19 +906,77 @@ function draw(now) {
   for (const a of agents) drawRobot(g, a, now);
   for (const a of agents) drawCards(g, a, now);
   drawFx(g, now);
+  drawOdooTurn(g, now);
   for (const a of agents) drawBubble(g, a, now);
   drawTimeline(g, now);
   drawTooltip(g);
 }
 
+// Módulos de Odoo que tocó Claude en este turno
+function odooTurn() {
+  if (!S) return null;
+  const mods = new Map();
+  for (const n of S.nodes.values()) {
+    const oi = n.kind === 'tool' && odooInfo.get(n.id); if (!oi) continue;
+    const m = mods.get(oi.module) || { module: oi.module, cats: new Map(), files: new Set(), update: false };
+    m.cats.set(oi.category, oi.icon); m.files.add(oi.file); m.update = m.update || oi.update;
+    mods.set(oi.module, m);
+  }
+  for (const m of mods.values()) m.problems = [...m.files].reduce((s, f) => s + (odooFileProblems.get(f) || []).length, 0);
+  return mods.size ? [...mods.values()] : null;
+}
+
+// Píldora bajo Claude: qué módulos cambió + botones Actualizar / Tests (lanzan el ejecutor)
+function drawOdooTurn(g, now) {
+  const root = S.nodes.get('root'), mods = odooTurn();
+  S.odooPill = !!mods;
+  if (!mods || !VS) return;
+  const sc = scl(root), y = root.y + 168 * sc;
+  const names = mods.map(m => m.module), probs = mods.reduce((s, m) => s + m.problems, 0);
+  const cats = [...new Set(mods.flatMap(m => [...m.cats.values()]))].join('');
+  g.save(); g.font = `12px ${SANS}`; g.textBaseline = 'middle';
+  const label = fit(`${cats}  ${names.join(', ')}`, 300) + (probs ? `   ⚠ ${probs}` : '');
+  const lw = g.measureText(label).width + 24;
+  const btns = [['update', '🔄 Actualizar', names.filter((_, i) => mods[i].update)], ['test', '🧪 Tests', names]].filter(b => b[2].length);
+  const bws = btns.map(b => g.measureText(b[1]).width + 22), total = lw + bws.reduce((s, w) => s + w + 6, 0);
+  let x = root.x - total / 2;
+  const pulse = .5 + .5 * Math.sin(now / 500);
+  roundRect(g, x, y - 14, lw, 28, 14); g.fillStyle = 'rgba(30,22,52,.95)'; g.fill();
+  g.strokeStyle = probs ? COL.err : '#a77bd8'; g.lineWidth = 1.4; g.stroke();
+  g.fillStyle = COL.text; g.textAlign = 'left'; g.fillText(label, x + 12, y + 1);
+  hits.push({ space: 'w', node: { kind: 'odooTurn', mods }, x, y: y - 14, w: lw, h: 28 });
+  x += lw + 6;
+  btns.forEach(([action, text, modules], i) => {
+    const w = bws[i], hov = hover && hover.kind === 'action' && hover.action === action;
+    roundRect(g, x, y - 14, w, 28, 14);
+    g.fillStyle = hov ? '#3a2a63' : '#241a40'; g.fill();
+    g.strokeStyle = `rgba(195,155,255,${hov ? 1 : .5 + pulse * .3})`; g.lineWidth = hov ? 2 : 1.2; g.stroke();
+    g.fillStyle = '#e9ddff'; g.fillText(text, x + 11, y + 1);
+    hits.push({ space: 'w', node: { kind: 'action', action, modules, label: text }, x, y: y - 14, w, h: 28 });
+    x += w + 6;
+  });
+  g.restore();
+}
+
 // Tooltip al pasar el mouse: qué es y qué hace, sin hacer clic
-let mouse = null;
+let mouse = null, mouseW = null;
 function drawTooltip(g) {
   if (!hover || !mouse || drag) return;
   const n = hover, lines = [];
-  if (n.kind === 'tool') {
+  if (n.kind === 'action') {
+    lines.push([n.label + ' en tu base de pruebas', '#c39bff', 600]);
+    lines.push([n.modules.join(', '), COL.text, 400]);
+    lines.push([n.action === 'test' ? 'Ejecuta odoo-bin -u … --test-enable' : 'Ejecuta odoo-bin -u … --stop-after-init', COL.muted, 400]);
+  } else if (n.kind === 'odooTurn') {
+    lines.push(['Cambios de Odoo en este turno', '#c39bff', 600]);
+    for (const m of n.mods) lines.push([`${[...m.cats.values()].join('')} ${m.module}: ${m.files.size} archivo(s)${m.problems ? ` · ⚠ ${m.problems}` : ''}`, m.problems ? '#ffb86b' : COL.text, 400]);
+    lines.push(['clic en Claude para ver el detalle', COL.muted, 400]);
+  } else if (n.kind === 'tool') {
     lines.push([`${n.icon}  ${n.name}`, n.color, 600]);
     lines.push([n.summary || '', COL.text, 400]);
+    const oi = odooInfo.get(n.id), probs = oi ? (odooFileProblems.get(oi.file) || []) : [];
+    if (oi) lines.push([`${oi.icon} ${oi.module} · ${oi.label}`, '#c39bff', 400]);
+    probs.slice(0, 3).forEach(p => lines.push([`⚠ ${p.line ? 'L' + p.line + ': ' : ''}${p.message}`, '#ffb86b', 400]));
     lines.push([(n.status === 'run' ? 'en curso · ' : n.status === 'error' ? 'error · ' : '') + fmtDur((n.end || clock()) - n.start) + ' · clic para ver detalles', COL.muted, 400]);
   } else {
     lines.push([n.label, n.color, 600]);
@@ -855,7 +991,7 @@ function drawTooltip(g) {
   if (x + w > W - 8) x = mouse[0] - w - 10;
   if (y + h > H - 8) y = mouse[1] - h - 10;
   roundRect(g, x, y, w, h, 8); g.fillStyle = 'rgba(14,20,38,.97)'; g.fill();
-  g.strokeStyle = n.color; g.lineWidth = 1; g.stroke();
+  g.strokeStyle = n.color || '#c39bff'; g.lineWidth = 1; g.stroke();
   g.textAlign = 'left'; g.textBaseline = 'middle';
   txt.forEach(([t, c, wt], i) => {
     g.font = `${wt} 12px ${SANS}`;
@@ -868,12 +1004,19 @@ function measureUi() {
   const tb = $('#top').getBoundingClientRect().bottom, ask = $('#ask');
   if (ask.style.top !== tb + 'px') ask.style.top = tb + 'px';
   uiTop = ask.classList.contains('show') ? ask.getBoundingClientRect().bottom + 14 : tb + 8;
+  const tb2 = ((tl && S) ? tl.h : 0) + (VS ? 0 : 84) + 12 + 'px';  // los avisos flotan justo encima de la línea de tiempo
+  if ($('#toasts').style.bottom !== tb2) $('#toasts').style.bottom = tb2;
 }
 function loop() {
   const now = performance.now(), dt = Math.min(250, now - lastFrame); lastFrame = now;
   // suavizado por tiempo (no por cuadro): igual de rápido a 30 o 120 fps
   measureUi();
   if (S) { layout(1 - Math.exp(-dt / 220)); autoFit(1 - Math.exp(-dt / 260)); }
+  if (camTarget) {
+    const k = 1 - Math.exp(-dt / 200), t = camTarget.node;
+    cam.x += (t.x - cam.x) * k; cam.y += (t.y - 20 - cam.y) * k; cam.s += (camTarget.s - cam.s) * k;
+  }
+  mouseW = mouse ? toWorld(mouse[0], mouse[1]) : null;
   if (VS && S && !replayTimer) {
     const root = S.nodes.get('root'), active = Date.now() - S.last < 30000;
     if (root.status !== 'error') {
@@ -908,19 +1051,28 @@ cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, m
 cv.addEventListener('pointermove', e => {
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; follow = false; cv.classList.add('drag'); }
+    if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; follow = false; camTarget = null; cv.classList.add('drag'); }
     cam.x -= dx / cam.s; cam.y -= dy / cam.s; drag.x = e.clientX; drag.y = e.clientY;
   } else { hover = hit(e.clientX, e.clientY); cv.style.cursor = hover ? 'pointer' : ''; }
   mouse = [e.clientX, e.clientY];
 });
 cv.addEventListener('pointerup', e => {
   cv.classList.remove('drag');
-  if (drag && !drag.moved) { const n = hit(e.clientX, e.clientY); n ? openPanel(n) : closePanel(); }
+  if (drag && !drag.moved) {
+    const n = hit(e.clientX, e.clientY);
+    if (n && n.kind === 'action') { VS && VS.postMessage({ cmd: 'odooRun', action: n.action, modules: n.modules }); toast('▶️', `${n.label}: ${n.modules.join(', ')}`); }
+    else if (n && n.kind === 'odooTurn') openPanel(S.nodes.get('root'));
+    else n ? openPanel(n) : closePanel();
+  }
   drag = null;
+});
+cv.addEventListener('dblclick', e => {
+  const n = hit(e.clientX, e.clientY);
+  if (n && n.kind === 'agent') { follow = false; camTarget = { node: n, s: 1.5 }; toast('🔍', `Siguiendo a ${n.label}. "Centrar" vuelve a la vista general.`); }
 });
 cv.addEventListener('pointerleave', () => { hover = null; mouse = null; });
 cv.addEventListener('wheel', e => {
-  e.preventDefault(); follow = false;
+  e.preventDefault(); follow = false; camTarget = null;
   const [wx, wy] = toWorld(e.clientX, e.clientY);
   cam.s = Math.max(.15, Math.min(3, cam.s * Math.exp(-e.deltaY * .0015)));
   cam.x = wx - (e.clientX - W / 2) / cam.s; cam.y = wy - (e.clientY - H / 2) / cam.s;
@@ -943,6 +1095,21 @@ function openPanel(n) {
     if (n.prompt) { b.append(el('h3', null, n.id === 'root' ? 'Prompt' : 'Encargo')); b.append(el('div', 'txt', n.prompt)); }
     if (n.result) { b.append(el('h3', null, 'Respuesta final')); b.append(el('div', 'txt', n.result)); }
     else if (n.texts.length) { b.append(el('h3', null, 'Mensajes')); n.texts.forEach(t => b.append(el('div', 'txt', t))); }
+    if (n.id === 'root' && VS) odooTurnPanel(b);
+    if (n.tester && VS && n.run) {
+      const acts = el('div', 'actions');
+      acts.append(button(`🔁 Repetir (${n.run.action === 'test' ? 'tests' : n.run.action === 'install' ? 'instalar' : 'actualizar'})`, () => VS.postMessage({ cmd: 'odooRun', action: n.run.action, modules: n.run.modules })));
+      acts.append(button('📜 Ver log completo', () => VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.showOutput' })));
+      b.append(acts);
+    }
+  } else if (n.odooErr) {
+    const e = n.odooErr;
+    if (e.frame) { const f = el('div', 'file mono', `${e.frame.file}:${e.frame.line}`); b.append(f); }
+    const acts = el('div', 'actions');
+    acts.append(button('💬 Enviar a Claude', () => VS.postMessage({ cmd: 'odooSend', what: 'el error', text: errorPrompt(e) })));
+    if (e.frame) acts.append(button('↗ Abrir en el editor', () => VS.postMessage({ cmd: 'openFile', path: e.frame.file, line: e.frame.line })));
+    b.append(acts);
+    b.append(el('h3', null, 'Traceback')); b.append(el('pre', 'mono', e.text));
   } else {
     const inp = n.input || {}, file = inp.file_path || inp.notebook_path;
     if (file) {
@@ -966,9 +1133,44 @@ function openPanel(n) {
     } else {
       b.append(el('h3', null, 'Entrada')); b.append(el('pre', 'mono', JSON.stringify(n.input, null, 2)));
     }
+    const oi = odooInfo.get(n.id);
+    if (oi) {
+      const probs = odooFileProblems.get(oi.file) || [];
+      b.append(el('h3', null, 'Odoo'));
+      b.append(el('div', 'sub', `${oi.icon} ${oi.module} · ${oi.label}` + (oi.update ? ' · requiere actualizar el módulo' : '')));
+      if (probs.length) {
+        const ul = el('ul', 'warn-list'); probs.forEach(p => ul.append(el('li', null, `${p.line ? 'línea ' + p.line + ': ' : ''}${p.message}`))); b.append(ul);
+        const acts = el('div', 'actions');
+        acts.append(button('💬 Pedir a Claude que lo arregle', () => VS.postMessage({ cmd: 'odooSend', what: 'los avisos', text:
+          `El revisor de Odoo encontró esto en ${oi.file}:\n${probs.map(p => `- ${p.line ? 'línea ' + p.line + ': ' : ''}${p.message}`).join('\n')}\n\nCorrígelo.` })));
+        b.append(acts);
+      } else if (oi.file && /\.(py|xml|csv)$/.test(oi.file)) b.append(el('div', 'sub', '✓ el revisor de Odoo no encontró problemas'));
+    }
     if (n.result != null) { b.append(el('h3', null, n.status === 'error' ? 'Error' : 'Resultado')); b.append(el('pre', 'mono', n.result.slice(0, 8000))); }
   }
   $('#panel').classList.add('open');
+}
+function button(text, fn) { const x = el('button', 'btn', text); x.onclick = fn; return x; }
+function errorPrompt(e) {
+  return `Odoo falló al ejecutar ${odooRunner && odooRunner.run ? odooRunner.run.action + ' de ' + odooRunner.run.modules.join(', ') : 'el módulo'} en la base de pruebas.` +
+    (e.frame ? `\nArchivo: ${e.frame.file}:${e.frame.line}` : '') + '\n\n```\n' + e.text.slice(-6000) + '\n```\n\nEncuentra la causa y corrígela; luego dime cómo volver a probarlo.';
+}
+function odooTurnPanel(b) {
+  const mods = odooTurn(); if (!mods) return;
+  b.append(el('h3', null, 'Cambios de Odoo en este turno'));
+  for (const m of mods) {
+    const box = el('div', 'odoo-mod');
+    box.innerHTML = `<b></b> · ${[...m.cats.entries()].map(([c, i]) => i + ' ' + c).join(' · ')}`;
+    box.querySelector('b').textContent = m.module;
+    const probs = [...m.files].flatMap(f => (odooFileProblems.get(f) || []).map(p => `${f.split('/').pop()}: ${p.message}`));
+    if (probs.length) { const ul = el('ul', 'warn-list'); probs.slice(0, 6).forEach(t => ul.append(el('li', null, t))); box.append(ul); }
+    b.append(box);
+  }
+  const acts = el('div', 'actions'), names = mods.map(m => m.module);
+  acts.append(button('🔄 Actualizar módulos', () => VS.postMessage({ cmd: 'odooRun', action: 'update', modules: names })));
+  acts.append(button('🧪 Ejecutar tests', () => VS.postMessage({ cmd: 'odooRun', action: 'test', modules: names })));
+  acts.append(button('🗺️ Ver en el mapa', () => VS.postMessage({ cmd: 'odooMap' })));
+  b.append(acts);
 }
 function closePanel() { openNode = null; $('#panel').classList.remove('open'); }
 $('#close').onclick = closePanel;
@@ -1128,6 +1330,78 @@ function ingest(ev) {
 }
 function flushPending() { const p = pending; pending = []; p.forEach(ingest); }
 
+// ---------- Odoo en la escena ----------
+function toast(icon, text) {
+  const t = el('div', 'toast', `${icon}  ${text}`); $('#toasts').append(t);
+  setTimeout(() => t.classList.add('out'), 6500); setTimeout(() => t.remove(), 7200);
+}
+
+function onOdooCheck(m) {
+  odooFileProblems.set(m.file, m.problems || []);
+  const t = S && S.nodes.get(m.id), a = t && S.nodes.get(t.parent);
+  if (a && m.problems && m.problems.length && isLive()) {
+    a.alarmT = performance.now();
+    a.alert = { t: performance.now(), text: `⚠ ${m.problems.length} aviso(s) de Odoo en ${m.file.split('/').pop()}: ${m.problems[0].message}` };
+  }
+  if (openNode && (openNode === t || openNode.id === 'root')) openPanel(openNode);
+}
+
+// El robot "Odoo" representa las ejecuciones de odoo-bin (actualizar / instalar / tests)
+let odooRunner = null;
+const RUN_LABEL = { update: '🔄 actualizando', install: '📥 instalando', test: '🧪 tests de' };
+function onOdooRun(m) {
+  if (!S) { resetState('', Date.now()); S.last = 0; rec = { prompt: '', events: [], t0: Date.now() }; }
+  evNow = Date.now();
+  let a = S.nodes.get('odoo-runner');
+  if (m.phase === 'start') {
+    if (!a) {
+      a = addNode('odoo-runner', 'agent', 'root', { label: 'Odoo', summary: '' });
+      a.color = '#c39bff'; a.tester = true;
+    } else {
+      Object.assign(a, { status: 'run', start: Date.now(), end: null, born: a.born, doneT: null, statsText: '' });
+    }
+    a.run = { action: m.action, modules: m.modules, id: m.id };
+    a.summary = `${RUN_LABEL[m.action]} ${m.modules.join(', ')}`;
+    a.prompt = `${a.summary} en la base de pruebas "${m.db}"`;
+    a.errCount = 0;
+    odooRunner = a;
+    const prog = addNode(m.id + '-p', 'tool', 'odoo-runner', { name: 'odoo-bin', input: {}, summary: 'cargando módulos…' });
+    prog.icon = '⚙️'; prog.color = '#c39bff';
+    a.toolIds.push(prog.id); a.toolCount++;
+    say(a, `${a.summary}…`);
+    renderStats();
+    return;
+  }
+  if (!a || !a.run || a.run.id !== m.id) return;
+  const prog = S.nodes.get(m.id + '-p');
+  if (m.phase === 'progress' && prog) {
+    const t = m.tests, line = (m.line || '').replace(/^.*?: /, '');
+    prog.summary = t ? `${t.total} tests · ${t.failed + t.errors} fallos` : (line || 'cargando módulos…');
+    ctx.font = `12px ${SANS}`; prog.text = fit(prog.summary, 220);
+    a.statsText = t ? `${t.total} tests` : '';
+  }
+  if (m.phase === 'error') {
+    const e = m.error, id = `${m.id}-e${++a.errCount}`;
+    const n = addNode(id, 'tool', 'odoo-runner', { name: e.test ? 'Test' : 'Error', input: {}, summary: e.title, odooErr: e });
+    n.icon = e.test ? '🧪' : '❌'; n.color = COL.err;
+    if (prog) { n.cx = prog.cx; n.cy = prog.cy; }
+    a.toolIds.push(id); a.toolCount++;
+    finish(id, true, e.text);
+    a.alarmT = performance.now();
+    say(a, `✗ ${e.title}`);
+  }
+  if (m.phase === 'end') {
+    const ok = m.status === 'ok', t = m.tests;
+    if (prog) finish(prog.id, !ok, '');
+    a.end = Date.now();
+    a.statsText = t ? `${t.total - t.failed - t.errors}/${t.total} tests` : '';
+    agentDone(a, ok ? 'done' : 'error');
+    say(a, ok ? `✓ ${t ? t.total + ' tests OK' : 'listo'} (${fmtDur(m.secs * 1000)})` : m.status === 'stopped' ? 'detenido' : `✗ ${m.errors.length} error(es): clic en las fichas rojas`);
+    toast(ok ? '✅' : '❌', `Odoo: ${a.summary} → ${ok ? 'OK' : m.status === 'stopped' ? 'detenido' : m.errors.length + ' error(es)'}`);
+    if (openNode === a) openPanel(a);
+  }
+}
+
 if (VS) {
   document.body.classList.add('vs');
   $('#hint').innerHTML = 'Escuchando tus sesiones de Claude Code…<br>Escribe algo en el chat de Claude: cada agente aparece como un robot y verás en vivo qué herramienta usa.';
@@ -1141,6 +1415,11 @@ if (VS) {
       $('#hint').style.display = ''; $('#stats').textContent = '';
     }
     if (m.type === 'batch') m.events.forEach(ingest);
+    if (m.type === 'odooMode') document.body.classList.toggle('odoo', !!m.on);
+    if (m.type === 'odooTouch') odooInfo.set(m.id, m);
+    if (m.type === 'odooCheck') onOdooCheck(m);
+    if (m.type === 'odooRun') onOdooRun(m);
+    if (m.type === 'odooNote') toast(m.icon, m.text);
     if (m.type === 'loadFile') loadText(m.text, m.name);
     if (m.type === 'status') { $('#hint').textContent = m.text; $('#hint').style.display = ''; }
   });
@@ -1152,7 +1431,10 @@ if (VS) {
 // ======================================================================
 $('#vGraph').onclick = () => { document.body.classList.remove('tree'); $('#vGraph').classList.add('on'); $('#vTree').classList.remove('on'); };
 $('#vTree').onclick = () => { document.body.classList.add('tree'); $('#vTree').classList.add('on'); $('#vGraph').classList.remove('on'); };
-$('#fit').onclick = () => { follow = true; };
+$('#fit').onclick = () => { follow = true; camTarget = null; };
+$('#oTest').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.test' });
+$('#oMap').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.map' });
+$('#oConnect').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.connect' });
 
 ctx = $('#graph').getContext('2d');
 window.addEventListener('resize', resize);

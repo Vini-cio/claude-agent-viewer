@@ -1,51 +1,63 @@
 'use strict';
 // Herramientas de Odoo de Agent Viewer. Solo se activan si el workspace tiene módulos de Odoo.
-// Muestran en VS Code los mismos avisos que el plugin odoo-kit le da a Claude, y permiten
-// instalar ese plugin en Claude Code con un clic.
+// Este archivo las conecta entre sí y con el visor animado:
+//   - avisos del revisor en el panel Problems (al abrir/guardar y cuando Claude edita un archivo)
+//   - ejecutor de tests/actualizaciones (odoo-runner.js), ayudante OCA (odoo-oca.js), mapa (odoo-map.js)
+//   - conexión de Claude con tu Odoo (servidor MCP del plugin odoo-kit)
 const vscode = require('vscode');
 const cp = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const U = require('./odoo-util');
 
 const MARKETPLACE = 'Vini-cio/claude-agent-viewer';
 const PLUGIN = 'odoo-kit@odoo-claude-tools';
 const SKIP_DIRS = new Set(['static', 'migrations', 'upgrades', 'node_modules', '__pycache__', 'i18n', 'i18n_extra', '.git']);
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-let diag, checker;
+let diag = null, checker = null, viewerApi = null, isOdoo = false, map = null, context = null;
+const tracked = new Map();  // tool_use_id de una edición de Claude → archivo
+let queue = Promise.resolve();
 
-const cfg = () => vscode.workspace.getConfiguration('odooKit');
+const hub = { viewer: msg => { if (viewerApi) viewerApi.post(msg); } };
 const isTarget = f => /\.(py|xml)$/.test(f) || path.basename(f) === 'ir.model.access.csv';
 
-async function activate(context) {
-  // los comandos se registran siempre (para que no fallen si se invocan), pero solo se muestran en proyectos Odoo
+async function activate(ctx, viewer) {
+  context = ctx; viewerApi = viewer;
+  // estos comandos existen siempre (para que no fallen si se invocan); en el menú solo se ven en proyectos Odoo
   context.subscriptions.push(
-    vscode.commands.registerCommand('odooKit.checkModule', checkModule),
     vscode.commands.registerCommand('odooKit.installClaudePlugin', installClaudePlugin),
+    vscode.commands.registerCommand('odooKit.connect', connect),
+    vscode.commands.registerCommand('odooKit.checkModule', checkModule),
   );
   const found = await vscode.workspace.findFiles('**/__manifest__.py', '{**/node_modules/**,**/.git/**}', 1);
   if (!found.length) return;
+  isOdoo = true;
   vscode.commands.executeCommand('setContext', 'claudeAgentViewer.odoo', true);
-  checker = path.join(context.extensionPath, 'plugins', 'odoo-kit', 'scripts', 'check_odoo.py');
+  checker = U.scriptPath(context, 'check_odoo.py');
   diag = vscode.languages.createDiagnosticCollection('odoo-kit');
   context.subscriptions.push(
     diag,
     vscode.workspace.onDidSaveTextDocument(checkDocument),
     vscode.workspace.onDidOpenTextDocument(checkDocument),
     vscode.workspace.onDidCloseTextDocument(doc => diag.delete(doc.uri)),
-    vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('odooKit.checkOnSave') && !cfg().get('checkOnSave')) diag.clear(); }),
+    vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('odooKit.checkOnSave') && !U.cfg().get('checkOnSave')) diag.clear(); }),
   );
   vscode.workspace.textDocuments.forEach(checkDocument);
+  require('./odoo-runner').activate(context, hub);
+  require('./odoo-oca').activate(context, hub);
+  map = require('./odoo-map').activate(context);
+  hub.viewer({ type: 'odooMode', on: true });
 }
 
-function deactivate() {}
-
-// ---------- Revisión ----------
+// ---------- Revisión de archivos ----------
 function runChecker(file) {
   return new Promise(resolve => {
-    const python = cfg().get('pythonPath') || 'python3';
+    const python = U.cfg().get('pythonPath') || 'python3';
     cp.execFile(python, [checker, '--json', file], { timeout: 60000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
       if (err && !stdout) {
-        if (err.code === 'ENOENT') vscode.window.showWarningMessage(`Odoo Kit: no encontré "${python}". Configura odooKit.pythonPath.`);
+        if (err.code === 'ENOENT') vscode.window.showWarningMessage(`Odoo: no encontré "${python}". Configura odooKit.pythonPath.`);
         return resolve([]);
       }
       try { resolve(JSON.parse(stdout || '[]')); } catch (_) { resolve([]); }
@@ -59,9 +71,7 @@ function toDiagnostic(p, doc) {
   if (doc && line < doc.lineCount) {
     const l = doc.lineAt(line);
     range = new vscode.Range(line, l.firstNonWhitespaceCharacterIndex, line, l.range.end.character);
-  } else {
-    range = new vscode.Range(line, 0, line, 200);
-  }
+  } else range = new vscode.Range(line, 0, line, 200);
   const severe = /^(Error de sintaxis|XML mal formado|.*no está importado|.*no existe|.*no está en 'data'|La carpeta)/.test(p.message);
   const d = new vscode.Diagnostic(range, p.message, severe ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning);
   d.source = 'odoo-kit';
@@ -69,21 +79,10 @@ function toDiagnostic(p, doc) {
 }
 
 async function checkDocument(doc) {
-  if (!checker || doc.uri.scheme !== 'file' || !isTarget(doc.fileName) || !cfg().get('checkOnSave', true)) return;
-  if (!moduleRoot(doc.fileName)) return;
+  if (!checker || doc.uri.scheme !== 'file' || !isTarget(doc.fileName) || !U.cfg().get('checkOnSave', true)) return;
+  if (!U.moduleRoot(doc.fileName)) return;
   const problems = await runChecker(doc.fileName);
   diag.set(doc.uri, problems.map(p => toDiagnostic(p, doc)));
-}
-
-function moduleRoot(file) {
-  let dir = fs.existsSync(file) && fs.statSync(file).isDirectory() ? file : path.dirname(file);
-  for (let i = 0; i < 8; i++) {
-    if (fs.existsSync(path.join(dir, '__manifest__.py'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return null;
 }
 
 function moduleFiles(root) {
@@ -98,33 +97,102 @@ function moduleFiles(root) {
 }
 
 async function checkModule(uri) {
-  if (!checker) return vscode.window.showWarningMessage('Odoo Kit: este workspace no tiene módulos de Odoo.');
-  const start = (uri && uri.fsPath) || (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.fileName);
-  let root = start && moduleRoot(start);
-  if (!root) {
-    const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, openLabel: 'Revisar este módulo' });
-    root = picked && moduleRoot(picked[0].fsPath);
-    if (!root) return vscode.window.showWarningMessage('Odoo Kit: esa carpeta no es un módulo de Odoo (no tiene __manifest__.py).');
-  }
+  if (!checker) return vscode.window.showWarningMessage('Odoo: este workspace no tiene módulos de Odoo.');
+  let root = (uri && uri.fsPath && U.moduleRoot(uri.fsPath)) || (vscode.window.activeTextEditor && U.moduleRoot(vscode.window.activeTextEditor.document.fileName));
+  if (!root) { const picked = await U.pickModules('Revisar módulo de Odoo', false); root = picked && picked[0].path; }
+  if (!root) return;
   const files = moduleFiles(root);
   let total = 0, withProblems = 0;
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Odoo Kit: revisando ${path.basename(root)}`, cancellable: true },
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Odoo: revisando ${path.basename(root)}`, cancellable: true },
     async (progress, token) => {
       for (let i = 0; i < files.length && !token.isCancellationRequested; i++) {
         progress.report({ message: path.relative(root, files[i]), increment: 100 / files.length });
-        const uri = vscode.Uri.file(files[i]);
         const doc = vscode.workspace.textDocuments.find(d => d.uri.fsPath === files[i]);
         const problems = await runChecker(files[i]);
-        diag.set(uri, problems.map(p => toDiagnostic(p, doc)));
+        diag.set(vscode.Uri.file(files[i]), problems.map(p => toDiagnostic(p, doc)));
         total += problems.length; if (problems.length) withProblems++;
       }
     });
+  hub.viewer({ type: 'odooNote', icon: total ? '🟠' : '🟢', text: `Revisión de ${path.basename(root)}: ${total} aviso(s) en ${files.length} archivos` });
   if (total) {
     vscode.commands.executeCommand('workbench.actions.view.problems');
-    vscode.window.showWarningMessage(`Odoo Kit: ${total} aviso(s) en ${withProblems} de ${files.length} archivos de ${path.basename(root)}.`);
-  } else {
-    vscode.window.showInformationMessage(`Odoo Kit: ${path.basename(root)} sin avisos (${files.length} archivos revisados).`);
+    vscode.window.showWarningMessage(`Odoo: ${total} aviso(s) en ${withProblems} de ${files.length} archivos de ${path.basename(root)}.`);
+  } else vscode.window.showInformationMessage(`Odoo: ${path.basename(root)} sin avisos (${files.length} archivos revisados).`);
+}
+
+// ---------- Integración con el visor: lo que Claude edita en módulos de Odoo ----------
+function onEvents(events) {
+  if (!isOdoo) return;
+  for (const ev of events) {
+    const content = ev.message && Array.isArray(ev.message.content) ? ev.message.content : [];
+    if (ev.type === 'assistant') {
+      for (const b of content) {
+        if (b.type !== 'tool_use' || !EDIT_TOOLS.has(b.name)) continue;
+        const file = b.input && (b.input.file_path || b.input.notebook_path);
+        const root = file && U.moduleRoot(file);
+        if (!root) continue;
+        const category = U.categoryOf(file, root), cat = U.CATEGORIES[category];
+        tracked.set(b.id, file);
+        hub.viewer({ type: 'odooTouch', id: b.id, file, module: path.basename(root), category, icon: cat.icon, label: cat.label, update: cat.update });
+      }
+    }
+    if (ev.type === 'user') {
+      for (const b of content) {
+        if (b.type !== 'tool_result' || !tracked.has(b.tool_use_id)) continue;
+        const file = tracked.get(b.tool_use_id), id = b.tool_use_id;
+        tracked.delete(id);
+        if (!checker || !isTarget(file) || !U.exists(file)) continue;
+        queue = queue.then(async () => {
+          const problems = await runChecker(file);
+          const doc = vscode.workspace.textDocuments.find(d => d.uri.fsPath === file);
+          diag.set(vscode.Uri.file(file), problems.map(p => toDiagnostic(p, doc)));
+          hub.viewer({ type: 'odooCheck', id, file, problems });
+        });
+      }
+    }
   }
+}
+
+// Mensajes que manda el visor (botones dentro de la escena)
+function onViewerMessage(m) {
+  if (m.cmd === 'odooRun' && ['update', 'install', 'test'].includes(m.action)) vscode.commands.executeCommand('odooKit.' + m.action, m.modules);
+  if (m.cmd === 'odooSend') U.sendToClaude(m.text, m.what || 'el pedido');
+  if (m.cmd === 'odooMap' && map) map.open(m.model);
+  if (m.cmd === 'odooCommand' && /^odooKit\.\w+$/.test(m.command)) vscode.commands.executeCommand(m.command);
+}
+
+function viewerReady() { if (isOdoo) hub.viewer({ type: 'odooMode', on: true }); }
+
+// ---------- Conectar Claude con tu Odoo (servidor MCP del plugin) ----------
+async function connect() {
+  const ws = U.workspaceRoot();
+  if (!ws) return;
+  const conf = U.odooConfig();
+  const file = path.join(os.homedir(), '.config', 'odoo-kit', 'connections.json');
+  let all = {}; try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* primera vez */ }
+  const prev = all[ws] || {};
+  const ask = (title, value, extra = {}) => vscode.window.showInputBox({ title: `Conectar Claude con Odoo · ${title}`, value, ignoreFocusOut: true, ...extra });
+  const url = await ask('URL del servidor', prev.url || `http://localhost:${(conf && conf.httpPort) || 8069}`); if (!url) return;
+  const db = await ask('Base de datos (de PRUEBAS)', prev.db || context.workspaceState.get('odooKit.db') || (conf && conf.dbName) || ''); if (!db) return;
+  const login = await ask('Usuario', prev.login || 'admin'); if (!login) return;
+  const password = await ask('Contraseña o API key', prev.password || '', {
+    password: true, prompt: 'Mejor una API key de un usuario de pruebas. Se guarda solo en tu equipo (~/.config/odoo-kit/connections.json, permisos 600) y Claude solo podrá LEER.',
+  });
+  if (password === undefined) return;
+  const logfile = conf && conf.logfile ? path.resolve(path.dirname(conf.file), conf.logfile) : '';
+  all[ws] = { url, db, login, password, logfile };
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, JSON.stringify(all, null, 2), { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
+  const mcp = U.scriptPath(context, 'odoo_mcp.py');
+  cp.execFile('python3', [mcp, '--check'], { env: { ...process.env, CLAUDE_PROJECT_DIR: ws }, timeout: 30000 }, (err, stdout) => {
+    let r = {}; try { r = JSON.parse(stdout); } catch (_) { r = { ok: false, error: (err && err.message) || 'sin respuesta' }; }
+    if (r.ok) {
+      hub.viewer({ type: 'odooNote', icon: '🔌', text: `Claude conectado a Odoo ${r.server_version} (${db}): ${r.models} modelos` });
+      vscode.window.showInformationMessage(`Conectado a Odoo ${r.server_version} (${db}, ${r.models} modelos). Claude tendrá las herramientas odoo_* en su próxima sesión, si tiene el plugin odoo-kit.`, 'Instalar/actualizar plugin')
+        .then(c => c && installClaudePlugin());
+    } else vscode.window.showErrorMessage(`No pude conectar con Odoo: ${r.error}. ¿Está corriendo el servidor en ${url}?`);
+  });
 }
 
 // ---------- Instalar el plugin en Claude Code ----------
@@ -143,14 +211,12 @@ function claudeBinary() {
 
 async function installClaudePlugin() {
   const bin = claudeBinary();
-  if (!bin) {
-    return vscode.window.showErrorMessage('Odoo Kit: no encontré Claude Code. Instala la extensión de Claude Code o el CLI `claude` y vuelve a intentarlo.');
-  }
+  if (!bin) return vscode.window.showErrorMessage('Odoo: no encontré Claude Code. Instala la extensión de Claude Code o el CLI `claude`.');
   const q = s => `"${s}"`;
-  const term = vscode.window.createTerminal({ name: 'Odoo Kit: instalar plugin' });
+  const term = vscode.window.createTerminal({ name: 'Odoo: plugin de Claude' });
   term.show();
-  term.sendText(`${q(bin)} plugin marketplace add ${MARKETPLACE} ; ${q(bin)} plugin install ${PLUGIN}`);
-  vscode.window.showInformationMessage('Odoo Kit: instalando el plugin en Claude Code. Cuando termine, abre una sesión nueva de Claude para que se active.');
+  term.sendText(`${q(bin)} plugin marketplace add ${MARKETPLACE} ; ${q(bin)} plugin install ${PLUGIN} ; ${q(bin)} plugin marketplace update odoo-claude-tools`);
+  vscode.window.showInformationMessage('Odoo: instalando el plugin en Claude Code. Cuando termine, abre una sesión nueva de Claude.');
 }
 
-module.exports = { activate, deactivate };
+module.exports = { activate, onEvents, onViewerMessage, viewerReady };

@@ -22,7 +22,7 @@ function activate(context) {
   item.command = 'claudeAgentViewer.open';
   item.show();
   context.subscriptions.push(item, { dispose: stopWatching });
-  odoo.activate(context).catch(err => console.error('[claude-agent-viewer] odoo', err));
+  odoo.activate(context, { post }).catch(err => console.error('[claude-agent-viewer] odoo', err));
 }
 
 function deactivate() { stopWatching(); }
@@ -54,7 +54,9 @@ async function onMessage(context, m) {
     const latest = listSessions(projectDir())[0];
     if (latest) watch(latest.file); else post({ type: 'status', text: 'No encontré sesiones de Claude Code para este proyecto.' });
     startFollowing();
+    odoo.viewerReady();
   }
+  if (m.cmd && m.cmd.startsWith('odoo')) odoo.onViewerMessage(m);
   if (m.cmd === 'pick') pickSession(context);
   if (m.cmd === 'openFile' && m.path) {
     try {
@@ -82,7 +84,7 @@ function watch(file) {
   stopWatching(false);
   const { title } = describeSession(file);
   post({ type: 'session', file, title: title || path.basename(file, '.jsonl').slice(0, 8), pinned });
-  watcher = new SessionWatcher(file, (events, initial) => post({ type: 'batch', events, initial }));
+  watcher = new SessionWatcher(file, (events, initial) => { post({ type: 'batch', events, initial }); odoo.onEvents(events); });
 }
 
 function stopWatching(all = true) {
