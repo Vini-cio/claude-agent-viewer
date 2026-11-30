@@ -1,8 +1,8 @@
 {
   "name": "claude-agent-viewer",
   "displayName": "Agent Viewer for Claude Code + Odoo",
-  "description": "Watch Claude Code work, live: each agent is an animated robot, tool calls pop out as cards, subagents report back, plus a video-style timeline. In Odoo projects: module checks as you save, test/update runner with clickable tracebacks, OCA helper, module & model map, and a read-only connection so Claude can query your Odoo.",
-  "version": "0.6.0",
+  "description": "Watch Claude Code work as animated robots, talk to Claude, browse chats, usage & limits — plus Odoo tools: module checks with quick fixes, test runner, OCA helper, module map. | Mira a Claude Code trabajar como robots animados, habla con Claude, ve tus chats, consumo y límites — más herramientas de Odoo.",
+  "version": "0.7.0",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -191,6 +191,18 @@
         "command": "odooKit.askClaudeFix",
         "title": "Odoo: pedir a Claude que corrija este aviso",
         "category": "Agent Viewer"
+      },
+      {
+        "command": "claudeAgentViewer.guide",
+        "title": "Guía de funciones (English / Español)",
+        "category": "Agent Viewer",
+        "icon": "$(question)"
+      },
+      {
+        "command": "claudeAgentViewer.claudePanel",
+        "title": "Abrir el panel Claude (chats, agentes, consumo)",
+        "category": "Agent Viewer",
+        "icon": "$(comment-discussion)"
       }
     ],
     "menus": {

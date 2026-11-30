@@ -58,6 +58,25 @@
   body:not(.odoo) .odooonly { display: none; }
   .btn.odoo { border-color: #4b3a6e; }
   .btn.odoo:hover { border-color: #c39bff; }
+  #chat { position: fixed; left: 12px; top: 120px; bottom: 90px; width: min(400px, calc(100% - 24px)); z-index: 6; display: none; flex-direction: column;
+          background: var(--panel); border: 1px solid var(--border); border-radius: 12px; backdrop-filter: blur(8px); box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+  body.chat #chat { display: flex; }
+  #chat .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  #chat .head b { flex: 1; font-size: 13px; }
+  #chat .head small { color: var(--muted); font-size: 11px; }
+  #chatlog { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 92%; padding: 8px 11px; border-radius: 12px; font-size: 13px; line-height: 1.5; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: #3a2418; border: 1px solid #6b3c26; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .msg.claude { align-self: flex-start; background: #141c33; border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .msg .who { font-size: 10.5px; color: var(--muted); margin-bottom: 3px; text-transform: uppercase; letter-spacing: .5px; }
+  .msg pre { margin: 6px 0; max-height: 260px; } .msg code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #0a0f1d; padding: 1px 4px; border-radius: 4px; }
+  .msg p { margin: 0 0 6px; } .msg p:last-child { margin-bottom: 0; } .msg ul { margin: 4px 0; padding-left: 18px; }
+  .msg .when { font-size: 10px; color: var(--muted); margin-top: 4px; text-align: right; }
+  .typing { align-self: flex-start; color: var(--muted); font-size: 12px; display: none; } body.asking .typing { display: block; }
+  .typing i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); margin-right: 3px; animation: blink 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  #chat .empty { color: var(--muted); font-size: 12.5px; text-align: center; margin: auto 10px; }
   #toasts { position: fixed; left: 14px; bottom: 140px; z-index: 7; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: min(460px, calc(100% - 28px)); }
   .toast { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid #c39bff; border-radius: 8px; padding: 7px 12px; font-size: 12.5px;
            box-shadow: 0 6px 20px rgba(0,0,0,.4); animation: tin .3s ease-out; transition: opacity .6s, transform .6s; }
@@ -137,6 +156,9 @@
   <div class="grow"></div>
   <div class="btns">
     <button class="btn vsonly" id="session" title="Elegir otra sesión de Claude Code">Sesión…</button>
+    <button class="btn vsonly" id="chatBtn" title="Conversación completa de este chat (aquí lees las respuestas de ⚡ Aquí)">💬 Conversación</button>
+    <button class="btn vsonly" id="claudePanel" title="Panel Claude: chats por proyecto, agentes y automatizaciones, consumo y límites">🗂️ Chats</button>
+    <button class="btn vsonly" id="guide" title="Guía de todas las funciones (English / Español)">❓</button>
     <button class="btn vsonly" id="newChat" title="Abrir un chat nuevo de Claude Code">💬 Nuevo chat</button>
     <button class="btn odoo odooonly" id="oTest" title="Ejecutar los tests de un módulo en tu base de pruebas">🧪 Tests</button>
     <button class="btn odoo odooonly" id="oMap" title="Mapa de módulos y modelos">🗺️ Mapa</button>
@@ -155,6 +177,8 @@
 </div>
 
 <div id="ask" title="Clic para ver tu mensaje completo"><span class="who">🧑 Tú</span><div class="q"></div></div>
+<div id="chat"><div class="head"><b>💬 Conversación</b><small id="chatInfo"></small><button class="btn" id="chatClose">✕</button></div>
+  <div id="chatlog"><div class="empty">Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo con ⚡ Aquí y la respuesta completa aparecerá aquí.</div></div></div>
 <div id="toasts"></div>
 <div id="panel"><button class="btn x" id="close">✕</button><div id="pbody"></div></div>
 
@@ -353,8 +377,10 @@ function applyMeta(n, m) {
   }
 }
 
+const plain = t => String(t).replace(/```[\s\S]*?```/g, ' […] ').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1')
+  .replace(/^#{1,4} /gm, '').replace(/^\s*[-*] /gm, '• ');
 function say(agent, text, thinking) {
-  agent.bubble = text.replace(/\s+/g, ' ').trim();
+  agent.bubble = plain(text).replace(/\s+/g, ' ').trim();
   agent.bubbleThinking = !!thinking;
   agent.bubbleT = performance.now();
 }
@@ -428,8 +454,8 @@ function autoFit(k) {
     y0 = Math.min(y0, a.ty - 175 * s); y1 = Math.max(y1, a.ty + ((a.id === 'root' && S.odooPill) ? 195 : 150) * s);
   }
   const top = uiTop, bottom = (tl ? tl.h : 0) + barSpace + 10, panelW = (openNode && W > 900) ? 440 : 0;
-  const s = Math.max(.25, Math.min(1.2, (W - panelW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
-  const cx = (x0 + x1) / 2 + panelW / 2 / s, cy = (y0 + y1) / 2 - (top - bottom) / 2 / s;
+  const s = Math.max(.25, Math.min(1.2, (W - panelW - chatW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
+  const cx = (x0 + x1) / 2 + (panelW - chatW) / 2 / s, cy = (y0 + y1) / 2 - (top - bottom) / 2 / s;
   cam.s += (s - cam.s) * k; cam.x += (cx - cam.x) * k; cam.y += (cy - cam.y) * k;
 }
 
@@ -756,7 +782,7 @@ function wrap(g, text, maxW, maxLines) {
 // Zona visible en coordenadas del mundo (para que los globos nunca se salgan de la ventana)
 function viewBounds(margin = 10) {
   const panelW = $('#panel').classList.contains('open') ? Math.min(432, W - 24) + 12 : 0;
-  return { x0: cam.x + (margin - W / 2) / cam.s, x1: cam.x + (W - panelW - margin - W / 2) / cam.s,
+  return { x0: cam.x + (margin + chatW - W / 2) / cam.s, x1: cam.x + (W - panelW - margin - W / 2) / cam.s,
            y0: cam.y + (uiTop - H / 2) / cam.s, y1: cam.y + (H - (tl ? tl.h : 0) - barSpace - margin - H / 2) / cam.s };
 }
 
@@ -1026,9 +1052,14 @@ function drawTooltip(g) {
   });
 }
 
-let statTick = 0, lastFrame = performance.now(), uiTop = 56, barSpace = 84;
+let statTick = 0, lastFrame = performance.now(), uiTop = 56, barSpace = 84, chatW = 0;
 function measureUi() {
-  const bar = $('#bar'); barSpace = bar.offsetParent ? bar.offsetHeight + 24 : 0;
+  // la barra es position:fixed (offsetParent siempre es null): se mide con su rectángulo real
+  const bar = $('#bar'), br = bar.getBoundingClientRect();
+  barSpace = getComputedStyle(bar).display !== 'none' && br.height ? Math.max(0, H - br.top) + 8 : 0;
+  chatW = document.body.classList.contains('chat') && W > 700 ? Math.min(400, W - 24) + 16 : 0;
+  const ch = $('#chat'); ch.style.top = uiTop - 6 + 'px'; ch.style.bottom = ((tl && S) ? tl.h : 0) + barSpace + 8 + 'px';
+  $('#toasts').style.left = chatW + 14 + 'px';
   const tb = $('#top').getBoundingClientRect().bottom, ask = $('#ask');
   if (ask.style.top !== tb + 'px') ask.style.top = tb + 'px';
   uiTop = ask.classList.contains('show') ? ask.getBoundingClientRect().bottom + 14 : tb + 8;
@@ -1346,8 +1377,56 @@ function loadText(text, name) {
 // ======================================================================
 // Modo VS Code: los eventos llegan desde la extensión (sesiones de ~/.claude/projects)
 // ======================================================================
+// ---------- Conversación (historial del chat y respuestas completas) ----------
+const chatSeen = new Set();
+function mdLite(text) {
+  const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return text.split(/```/).map((part, i) => {
+    if (i % 2) return '<pre class="mono">' + esc(part.replace(/^[\w-]*\n/, '')) + '</pre>';
+    return esc(part).split(/\n{2,}/).map(par => {
+      let h = par.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/^#{1,4} (.+)$/gm, '<b>$1</b>');
+      if (/^\s*[-*] /m.test(h)) h = '<ul>' + h.split('\n').map(l => /^\s*[-*] /.test(l) ? '<li>' + l.replace(/^\s*[-*] /, '') + '</li>' : l).join('') + '</ul>';
+      return '<p>' + h.replace(/\n/g, '<br>') + '</p>';
+    }).join('');
+  }).join('');
+}
+function chatAdd(role, text, ts) {
+  text = String(text || '').trim(); if (!text) return;
+  const key = role === 'user' ? 'user|' + text.slice(0, 120) : role + '|' + (ts || '') + '|' + text.slice(0, 60);
+  if (chatSeen.has(key)) return; chatSeen.add(key);
+  const log = $('#chatlog'), empty = log.querySelector('.empty'); if (empty) empty.remove();
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const m = el('div', 'msg ' + role);
+  m.append(el('div', 'who', role === 'user' ? '🧑 Tú' : '🤖 Claude'));
+  const body = el('div'); if (role === 'user') body.textContent = text; else body.innerHTML = mdLite(text);
+  m.append(body);
+  if (ts) m.append(el('div', 'when', new Date(ts).toLocaleString()));
+  m.dataset.ts = ts || Date.now();
+  const after = [...log.querySelectorAll('.msg')].find(x => +x.dataset.ts > +m.dataset.ts);
+  const typing = log.querySelector('.typing');
+  log.insertBefore(m, after || typing || null);
+  if (atBottom || role === 'user') log.scrollTop = log.scrollHeight;
+  $('#chatInfo').textContent = `${log.querySelectorAll('.msg').length} mensajes`;
+}
+function chatReset() {
+  chatSeen.clear();
+  $('#chatlog').replaceChildren(el('div', 'empty', 'Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo con ⚡ Aquí y la respuesta completa aparecerá aquí.'));
+  const t = el('div', 'typing'); t.innerHTML = '<i></i><i></i><i></i> Claude está escribiendo…'; $('#chatlog').append(t);
+  $('#chatInfo').textContent = '';
+}
+function chatFromEvent(ev) {
+  if (ev.type === 'viewer_prompt') chatAdd('user', cleanPrompt(ev.prompt), ev._ts);
+  if (ev.type === 'assistant' && !ev.parent_tool_use_id && ev.message && Array.isArray(ev.message.content))
+    for (const b of ev.message.content) if (b.type === 'text') chatAdd('claude', b.text, ev._ts);
+}
+function toggleChat(open) {
+  document.body.classList.toggle('chat', open == null ? !document.body.classList.contains('chat') : open);
+  if (document.body.classList.contains('chat')) { const log = $('#chatlog'); log.scrollTop = log.scrollHeight; }
+}
+
 function ingest(ev) {
   if (replayTimer) { pending.push(ev); return; }
+  if (VS) chatFromEvent(ev);
   const ts = ev._ts || Date.now();
   if (ev.type === 'viewer_prompt' || !S) {
     resetState(ev.prompt || 'sesión', ts);
@@ -1439,11 +1518,12 @@ if (VS) {
     const m = e.data;
     if (m.type === 'session') {
       if (replayTimer) stopAll();
-      S = null; rec = null; pending = []; closePanel(); showAsk(null);
+      S = null; rec = null; pending = []; closePanel(); showAsk(null); chatReset();
       $('#session').textContent = (m.title || 'Sesión') + (m.pinned ? ' 📌' : '') + ' ▾';
       $('#hint').style.display = ''; $('#stats').textContent = '';
     }
     if (m.type === 'batch') m.events.forEach(ingest);
+    if (m.type === 'history') { m.items.forEach(it => chatAdd(it.role, it.text, it.ts)); }
     if (m.type === 'odooMode') document.body.classList.toggle('odoo', !!m.on);
     if (m.type === 'odooTouch') odooInfo.set(m.id, m);
     if (m.type === 'odooCheck') onOdooCheck(m);
@@ -1456,6 +1536,8 @@ if (VS) {
     }
     if (m.type === 'askState') {
       $('#askHere').disabled = m.running; $('#askHere').textContent = m.running ? '⏳ Respondiendo…' : '⚡ Aquí';
+      document.body.classList.toggle('asking', !!m.running);
+      if (m.running) { const log = $('#chatlog'); log.scrollTop = log.scrollHeight; }
       if (!m.running) toast(m.ok ? '✅' : '⚠️', m.ok ? `Claude respondió${m.cost != null ? ` (costo estimado $${m.cost.toFixed(2)})` : ''}` + (m.denied ? ` · ${m.denied} acción(es) sin permiso: usa 💬 Chat para aprobarlas` : '')
         : 'Claude no pudo terminar. Mira el visor o usa 💬 Chat.');
     }
@@ -1473,7 +1555,7 @@ $('#fit').onclick = () => { follow = true; camTarget = null; };
 function askClaude(mode) {
   const text = $('#prompt').value.trim(); if (!text) return $('#prompt').focus();
   VS.postMessage({ cmd: 'askClaude', text, mode });
-  if (mode === 'here') toast('⚡', 'Enviado: Claude continúa esta sesión aquí; los robots se moverán en vivo.');
+  if (mode === 'here') { toggleChat(true); chatAdd('user', text, null); toast('⚡', 'Enviado: Claude continúa este mismo chat; su respuesta completa aparece en 💬 Conversación.'); }
   $('#prompt').value = '';
 }
 function showLimits(w) {
@@ -1484,6 +1566,11 @@ if (VS) {
   $('#askChat').onclick = () => askClaude('chat');
   $('#askHere').onclick = () => askClaude('here');
   $('#newChat').onclick = () => VS.postMessage({ cmd: 'newChat' });
+  $('#chatBtn').onclick = () => toggleChat();
+  $('#chatClose').onclick = () => toggleChat(false);
+  $('#claudePanel').onclick = () => VS.postMessage({ cmd: 'claudePanel' });
+  $('#guide').onclick = () => VS.postMessage({ cmd: 'guide' });
+  chatReset();
 }
 $('#oTest').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.test' });
 $('#oMap').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.map' });

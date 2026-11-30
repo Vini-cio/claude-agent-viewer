@@ -161,4 +161,19 @@ class SessionWatcher {
   }
 }
 
-module.exports = { SessionWatcher, projectDirFor, listSessions, describeSession, projectsRoot };
+// Conversación del agente principal: [{role: 'user'|'claude', text, ts}] (las últimas 300 entradas)
+function readConversation(file) {
+  const out = [];
+  let text = ''; try { text = fs.readFileSync(file, 'utf8'); } catch (_) { return out; }
+  for (const line of text.split('\n')) {
+    if (!line || !(line.includes('"type":"user"') || line.includes('"type":"assistant"'))) continue;
+    let e; try { e = JSON.parse(line); } catch (_) { continue; }
+    const v = convert(e, null);
+    if (!v) continue;
+    if (v.type === 'viewer_prompt') out.push({ role: 'user', text: v.prompt.slice(0, 20000), ts: v._ts });
+    if (v.type === 'assistant' && !e.isSidechain) for (const b of v.message.content) if (b.type === 'text' && b.text.trim()) out.push({ role: 'claude', text: b.text.slice(0, 20000), ts: v._ts });
+  }
+  return out.slice(-300);
+}
+
+module.exports = { SessionWatcher, projectDirFor, listSessions, describeSession, projectsRoot, readConversation };

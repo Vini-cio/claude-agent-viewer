@@ -3,7 +3,7 @@ const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { SessionWatcher, projectDirFor, listSessions, describeSession } = require('./watcher');
+const { SessionWatcher, projectDirFor, listSessions, describeSession, readConversation } = require('./watcher');
 const odoo = require('./odoo');  // herramientas de Odoo (solo en workspaces con módulos de Odoo)
 
 let panel = null;     // la pestaña del visor
@@ -17,6 +17,8 @@ function activate(context) {
   context.subscriptions.push(
     vscode.commands.registerCommand('claudeAgentViewer.open', () => open(context)),
     vscode.commands.registerCommand('claudeAgentViewer.pickSession', () => pickSession(context)),
+    vscode.commands.registerCommand('claudeAgentViewer.guide', () => openGuide(context)),
+    vscode.commands.registerCommand('claudeAgentViewer.claudePanel', () => vscode.commands.executeCommand('workbench.view.extension.agentViewerClaude')),
   );
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   item.text = '$(type-hierarchy) Agentes';
@@ -41,6 +43,11 @@ function open(context) {
   panel.webview.html = html(context, panel.webview);
   panel.onDidDispose(() => { panel = null; stopWatching(); }, null, context.subscriptions);
   panel.webview.onDidReceiveMessage(m => onMessage(context, m), null, context.subscriptions);
+}
+
+function openGuide(context) {
+  const f = ['README.md', 'readme.md'].map(n => path.join(context.extensionPath, n)).find(p => fs.existsSync(p));
+  if (f) vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(f));
 }
 
 function openSession(context, file) {
@@ -73,6 +80,8 @@ async function onMessage(context, m) {
   if (m.cmd && m.cmd.startsWith('odoo')) odoo.onViewerMessage(m);
   if (m.cmd === 'pick') pickSession(context);
   if (m.cmd === 'newChat') claude.newChat();
+  if (m.cmd === 'claudePanel') vscode.commands.executeCommand('workbench.view.extension.agentViewerClaude');
+  if (m.cmd === 'guide') openGuide(context);
   if (m.cmd === 'installClaude') claude.installClaude();
   if (m.cmd === 'askClaude' && m.text) m.mode === 'here' ? claude.askHere(m.text, watcher && watcher.file) : claude.askInChat(m.text);
   if (m.cmd === 'openFile' && m.path) {
@@ -102,6 +111,7 @@ function watch(file) {
   const { title } = describeSession(file);
   post({ type: 'session', file, title: title || path.basename(file, '.jsonl').slice(0, 8), pinned });
   watcher = new SessionWatcher(file, (events, initial) => { post({ type: 'batch', events, initial }); odoo.onEvents(events); });
+  post({ type: 'history', items: readConversation(file) });  // conversación completa para la ventana 💬
 }
 
 function stopWatching(all = true) {
