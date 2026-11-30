@@ -1,6 +1,6 @@
-<p align="center"><img src="images/icon.png" width="128" alt="Claude Agent Viewer logo"></p>
+<p align="center"><img src="images/icon.png" width="128" alt="Agent Viewer logo"></p>
 
-# Claude Agent Viewer
+# Agent Viewer for Claude Code + Odoo
 
 Watch what [Claude Code](https://code.claude.com) is doing, live: the main agent, the subagents it spawns, and every tool call they make. It runs as a VS Code extension, or standalone in a browser.
 
@@ -40,7 +40,7 @@ A VS Code Marketplace listing is planned.
 
 The extension opens the viewer in an editor tab and **listens to your existing Claude Code sessions**: the Claude Code chat in VS Code or `claude` in a terminal. There is no separate chat and nothing extra to run.
 
-- Open it from the **Agentes** button in the status bar, or run *Claude Agent Viewer: Abrir visor de agentes* from the Command Palette.
+- Open it from the **Agentes** button in the status bar, or run *Agent Viewer: Abrir visor de agentes* from the Command Palette.
 - By default it follows the most recently active session of the open workspace and shows the current turn: from your last prompt onward.
 - **Sesión…** picks another session, or goes back to following the latest one.
 - Hover anything for a tooltip; click it for details. File tools have an **Open in editor** button, edits show as a diff, and shell commands show as `$ command`.

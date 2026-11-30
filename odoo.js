@@ -1,5 +1,5 @@
 'use strict';
-// Herramientas de Odoo de Claude Agent Viewer. Solo se activan si el workspace tiene módulos de Odoo.
+// Herramientas de Odoo de Agent Viewer. Solo se activan si el workspace tiene módulos de Odoo.
 // Muestran en VS Code los mismos avisos que el plugin odoo-kit le da a Claude, y permiten
 // instalar ese plugin en Claude Code con un clic.
 const vscode = require('vscode');

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Claude Agent Viewer</title>
+<title>Agent Viewer</title>
 <style>
   :root {
     --bg: #070a14; --bg2: #0d1222; --panel: rgba(16, 22, 40, .92); --text: #dfe6f5; --muted: #7d89a6;
@@ -21,6 +21,7 @@
          background: linear-gradient(var(--bg) 40%, transparent); }
   #top h1 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .3px; }
   #top h1 span { color: var(--accent); }
+  #top h1 small { font-weight: 500; color: var(--muted); font-size: 12px; margin-left: 4px; }
   #stats { color: var(--muted); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
   #stats b { color: var(--text); font-weight: 600; }
   #stats .cost { color: var(--ok); }
@@ -110,7 +111,7 @@
 <div id="hint">Escribe un prompt abajo y pulsa <b>Ejecutar</b>.<br>Cada agente es un robot: verás qué herramienta usa, sus subagentes y cuándo te devuelven el resultado.</div>
 
 <div id="top">
-  <h1><span>✳</span> Claude Agent Viewer</h1>
+  <h1><span>🤖</span> Agent Viewer <small>for Claude Code + Odoo</small></h1>
   <div id="stats"></div>
   <div class="grow"></div>
   <div class="btns">

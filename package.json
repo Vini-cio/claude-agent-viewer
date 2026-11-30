@@ -1,8 +1,8 @@
 {
   "name": "claude-agent-viewer",
-  "displayName": "Claude Agent Viewer",
+  "displayName": "Agent Viewer for Claude Code + Odoo",
   "description": "Watch Claude Code work, live: each agent is an animated robot, tool calls pop out as cards, subagents report back, plus a video-style timeline. In Odoo projects it also flags module mistakes as you save and installs the odoo-kit plugin for Claude Code.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -36,23 +36,23 @@
       {
         "command": "claudeAgentViewer.open",
         "title": "Abrir visor de agentes",
-        "category": "Claude Agent Viewer",
+        "category": "Agent Viewer",
         "icon": "$(type-hierarchy)"
       },
       {
         "command": "claudeAgentViewer.pickSession",
         "title": "Elegir sesión",
-        "category": "Claude Agent Viewer"
+        "category": "Agent Viewer"
       },
       {
         "command": "odooKit.checkModule",
         "title": "Odoo: revisar módulo completo",
-        "category": "Claude Agent Viewer"
+        "category": "Agent Viewer"
       },
       {
         "command": "odooKit.installClaudePlugin",
         "title": "Odoo: instalar el plugin odoo-kit en Claude Code",
-        "category": "Claude Agent Viewer"
+        "category": "Agent Viewer"
       }
     ],
     "menus": {
@@ -75,7 +75,7 @@
       ]
     },
     "configuration": {
-      "title": "Claude Agent Viewer",
+      "title": "Agent Viewer",
       "properties": {
         "odooKit.checkOnSave": {
           "type": "boolean",

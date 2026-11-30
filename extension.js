@@ -18,7 +18,7 @@ function activate(context) {
   );
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   item.text = '$(type-hierarchy) Agentes';
-  item.tooltip = 'Abrir Claude Agent Viewer';
+  item.tooltip = 'Abrir Agent Viewer';
   item.command = 'claudeAgentViewer.open';
   item.show();
   context.subscriptions.push(item, { dispose: stopWatching });
