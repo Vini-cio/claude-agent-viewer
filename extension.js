@@ -26,6 +26,14 @@ function activate(context) {
   item.command = 'claudeAgentViewer.open';
   item.show();
   context.subscriptions.push(item, { dispose: stopWatching });
+  // Al recargar la ventana, VS Code nos devuelve la pestaña del visor para que la volvamos a dibujar
+  context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('claudeAgentViewer', {
+    async deserializeWebviewPanel(restored, state) {
+      if (panel) { restored.dispose(); return; }
+      if (state && state.session && fs.existsSync(state.session) && state.pinned) { pinned = true; pendingSession = state.session; }
+      setupPanel(context, restored);
+    },
+  }));
   odoo.activate(context, { post }).catch(err => console.error('[claude-agent-viewer] odoo', err));
   claude = require('./claude-hub').activate(context, { post, openSession: file => openSession(context, file) }, odoo.claudeBinary);
 }
@@ -37,8 +45,14 @@ const projectDir = () => projectDirFor(workspaceFolder());   // null → todas l
 
 function open(context) {
   if (panel) { panel.reveal(vscode.ViewColumn.Beside); return; }
-  panel = vscode.window.createWebviewPanel('claudeAgentViewer', 'Agentes', vscode.ViewColumn.Beside,
-    { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+  setupPanel(context, vscode.window.createWebviewPanel('claudeAgentViewer', 'Agentes', vscode.ViewColumn.Beside,
+    { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] }));
+}
+
+// Prepara una pestaña del visor (nueva o restaurada tras recargar la ventana)
+function setupPanel(context, p) {
+  panel = p;
+  panel.webview.options = { enableScripts: true, localResourceRoots: [] };
   panel.iconPath = new vscode.ThemeIcon('type-hierarchy');
   panel.webview.html = html(context, panel.webview);
   panel.onDidDispose(() => { panel = null; stopWatching(); }, null, context.subscriptions);

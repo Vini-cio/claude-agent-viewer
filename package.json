@@ -2,7 +2,7 @@
   "name": "claude-agent-viewer",
   "displayName": "Agent Viewer for Claude Code + Odoo",
   "description": "Watch Claude Code work as animated robots, talk to Claude, browse chats, usage & limits — plus Odoo tools: module checks with quick fixes, test runner, OCA helper, module map. | Mira a Claude Code trabajar como robots animados, habla con Claude, ve tus chats, consumo y límites — más herramientas de Odoo.",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -29,7 +29,9 @@
   "main": "./extension.js",
   "activationEvents": [
     "onStartupFinished",
-    "workspaceContains:**/__manifest__.py"
+    "workspaceContains:**/__manifest__.py",
+    "onWebviewPanel:claudeAgentViewer",
+    "onWebviewPanel:odooKitMap"
   ],
   "contributes": {
     "commands": [

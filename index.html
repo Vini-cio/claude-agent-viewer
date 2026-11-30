@@ -1429,6 +1429,7 @@ function chatFromEvent(ev) {
 }
 function toggleChat(open) {
   document.body.classList.toggle('chat', open == null ? !document.body.classList.contains('chat') : open);
+  if (VS) VS.setState(Object.assign(VS.getState() || {}, { chat: document.body.classList.contains('chat') }));
   if (document.body.classList.contains('chat')) { const log = $('#chatlog'); log.scrollTop = log.scrollHeight; }
 }
 
@@ -1531,6 +1532,7 @@ if (VS) {
       if (replayTimer) stopAll();
       S = null; rec = null; pending = []; closePanel(); showAsk(null); chatReset();
       $('#session').textContent = (m.title || 'Sesión') + (m.pinned ? ' 📌' : '') + ' ▾';
+      VS.setState(Object.assign(VS.getState() || {}, { session: m.file, pinned: !!m.pinned }));
       $('#hint').style.display = ''; $('#stats').textContent = '';
     }
     if (m.type === 'batch') m.events.forEach(ingest);
@@ -1582,6 +1584,7 @@ if (VS) {
   $('#claudePanel').onclick = () => VS.postMessage({ cmd: 'claudePanel' });
   $('#guide').onclick = () => VS.postMessage({ cmd: 'guide' });
   chatReset();
+  if ((VS.getState() || {}).chat) toggleChat(true);  // la ventana de conversación sigue abierta tras recargar
 }
 $('#oTest').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.test' });
 $('#oMap').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.map' });

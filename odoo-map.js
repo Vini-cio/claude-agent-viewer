@@ -22,7 +22,14 @@ function activate(context) {
 
   function open(focusModel) {
     if (panel) { panel.reveal(); if (focusModel) panel.webview.postMessage({ type: 'focusModel', model: focusModel }); return; }
-    panel = vscode.window.createWebviewPanel('odooKitMap', 'Mapa de Odoo', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+    setup(vscode.window.createWebviewPanel('odooKitMap', 'Mapa de Odoo', vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] }));
+    if (focusModel) setTimeout(() => panel && panel.webview.postMessage({ type: 'focusModel', model: focusModel }), 2500);
+  }
+
+  // Prepara la pestaña del mapa (nueva o restaurada tras recargar la ventana)
+  function setup(p) {
+    panel = p;
+    panel.webview.options = { enableScripts: true, localResourceRoots: [] };
     panel.iconPath = new vscode.ThemeIcon('type-hierarchy-sub');
     const nonce = crypto.randomBytes(16).toString('base64');
     panel.webview.html = fs.readFileSync(path.join(context.extensionPath, 'map.html'), 'utf8')
@@ -35,11 +42,10 @@ function activate(context) {
         selection: m.line ? new vscode.Range(m.line - 1, 0, m.line - 1, 0) : undefined });
       if (m.cmd === 'ask') U.sendToClaude(m.text, 'la pregunta');
     });
-    if (focusModel) setTimeout(() => panel && panel.webview.postMessage({ type: 'focusModel', model: focusModel }), 2500);
   }
 
   context.subscriptions.push(vscode.commands.registerCommand('odooKit.map', () => open()));
-  return { open };
+  return { open, restore: p => { if (panel) { p.dispose(); return; } setup(p); } };
 }
 
 module.exports = { activate };

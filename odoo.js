@@ -31,8 +31,13 @@ async function activate(ctx, viewer) {
     vscode.commands.registerCommand('odooKit.connect', connect),
     vscode.commands.registerCommand('odooKit.checkModule', checkModule),
   );
+  // si se recarga la ventana con el mapa abierto, VS Code lo devuelve aquí para redibujarlo
+  let restoreMap = null;
+  context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('odooKitMap', {
+    async deserializeWebviewPanel(p) { if (map) map.restore(p); else restoreMap = p; },
+  }));
   const found = await vscode.workspace.findFiles('**/__manifest__.py', '{**/node_modules/**,**/.git/**}', 1);
-  if (!found.length) return;
+  if (!found.length) { if (restoreMap) restoreMap.dispose(); return; }
   isOdoo = true;
   vscode.commands.executeCommand('setContext', 'claudeAgentViewer.odoo', true);
   checker = U.scriptPath(context, 'check_odoo.py');
@@ -49,6 +54,7 @@ async function activate(ctx, viewer) {
   require('./odoo-runner').activate(context, hub);
   require('./odoo-oca').activate(context, hub);
   map = require('./odoo-map').activate(context);
+  if (restoreMap) map.restore(restoreMap);
   hub.viewer({ type: 'odooMode', on: true });
 }
 
