@@ -23,7 +23,9 @@ function ask(opts) {
   if (opts.resume && opts.fork) args.push('--fork-session');  // copia del chat con un id nuevo
   for (const d of opts.addDirs || []) args.push('--add-dir', d);
   const proc = cp.spawn(opts.bin, args, { cwd: opts.cwd, env: process.env });
-  let buf = '', errBuf = '', result = null, closed = false, stdinOpen = true;
+  let buf = '', errBuf = '', result = null, closed = false, stdinOpen = true, waiting = 1;  // mensajes enviados que aún no tienen respuesta
+  let idleTimer = null;
+  const armIdle = () => { if (idleTimer) clearTimeout(idleTimer); idleTimer = setTimeout(() => { idleTimer = null; waiting = 0; endInput(); }, opts.idleMs || 20000); };
   const stderrLines = [];
 
   const write = obj => {
@@ -57,7 +59,13 @@ function ask(opts) {
       }
       if (e.type === 'control_cancel_request') { opts.onCancel && opts.onCancel(e.request_id); continue; }
       if (e.type === 'control_response') continue;  // respuesta a nuestro initialize / interrupt
-      if (e.type === 'result') { result = e; endInput(); }
+      if (e.type === 'result') {
+        result = e;
+        if (--waiting <= 0) endInput();  // con mensajes en cola, sigue abierto…
+        // …pero si Claude metió el mensaje en cola dentro del turno que ya terminó, no llegará otro resultado:
+        // sin actividad en 20 s, se da por terminado y se cierra (el siguiente mensaje abre otro proceso)
+        else armIdle();
+      } else if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       opts.onEvent && opts.onEvent(e);
     }
   });
@@ -69,6 +77,7 @@ function ask(opts) {
   let killTimers = [];
   const finish = code => {
     if (closed) return; closed = true; stdinOpen = false;
+    if (idleTimer) clearTimeout(idleTimer);
     killTimers.forEach(clearTimeout);
     if (errBuf.trim()) stderrLines.push(errBuf.trim());
     opts.onClose && opts.onClose({ code, result, stderr: stderrLines.slice() });
@@ -78,6 +87,14 @@ function ask(opts) {
 
   return {
     proc,
+    // Otro mensaje mientras Claude responde: Claude lo lee al terminar el actual (como la cola del chat de Claude Code)
+    send(content) {
+      if (!stdinOpen || closed) return false;
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+      waiting++;
+      write({ type: 'user', session_id: '', parent_tool_use_id: null, message: { role: 'user', content } });
+      return true;
+    },
     respond(requestId, response) {
       write({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } });
     },

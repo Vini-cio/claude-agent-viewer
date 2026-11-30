@@ -16,7 +16,7 @@ const PLUGIN = 'odoo-kit@odoo-claude-tools';
 const SKIP_DIRS = new Set(['static', 'migrations', 'upgrades', 'node_modules', '__pycache__', 'i18n', 'i18n_extra', '.git']);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-let diag = null, checker = null, viewerApi = null, isOdoo = false, map = null, context = null, dbs = null;
+let diag = null, checker = null, viewerApi = null, isOdoo = false, map = null, context = null, dbs = null, server = null;
 const tracked = new Map();  // tool_use_id de una edición de Claude → archivo
 let queue = Promise.resolve();
 
@@ -56,6 +56,7 @@ async function activate(ctx, viewer) {
   require('./odoo-oca').activate(context, hub);
   map = require('./odoo-map').activate(context);
   dbs = require('./odoo-db').activate(context, hub);
+  server = require('./odoo-server').activate(context, hub);
   if (restoreMap) map.restore(restoreMap);
   hub.viewer({ type: 'odooMode', on: true });
 }
@@ -171,9 +172,10 @@ function onViewerMessage(m) {
   if (m.cmd === 'odooDbList' && dbs) dbs.refresh();
   if (m.cmd === 'odooDbAction' && dbs) dbs.action(m, connect);
   if (m.cmd === 'odooDb' && dbs) dbs.action(m.action, m.name);
+  if (m.cmd === 'odooServer' && server) server.run(m.action);
 }
 
-function viewerReady() { if (isOdoo) hub.viewer({ type: 'odooMode', on: true }); }
+function viewerReady() { if (isOdoo) hub.viewer({ type: 'odooMode', on: true }); if (server) server.publish(); }
 
 // ---------- Conectar Claude con tu Odoo (servidor MCP del plugin) ----------
 async function connect(presetDb) {

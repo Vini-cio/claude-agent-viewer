@@ -32,11 +32,20 @@ Open it with the **Agentes** button in the status bar, or with *Agent Viewer: Ab
 - **Robots.** Each agent is a robot at its own station. It blinks, follows your mouse, raises its arm when it uses a tool, thinks with a cloud, talks with a speech bubble, and celebrates when it's done. Double-click a robot to zoom in.
 - **Tool calls.** Each call pops out of the robot's hand as a card with an icon (📖 read, ✏️ edit, ⌨️ terminal, 🔎 search, 🌐 web…). When it finishes, it flies back to a shelf of chips. Hover any item for a tooltip, click it for details: a diff for edits, the command for Bash, and **Open in editor**.
 - **Subagents.** They fly out to their own station and send an ✉️ back to their parent when they finish.
-- **Video-style timeline** with one lane per agent.
+- **⏱ Timeline** (hidden until you open it): a panel on the right with one lane per agent, so more agents simply add more lanes. **◀ ▶** moves between the turns of the chat; while you look at an earlier turn, live activity waits and **● Live** brings you back.
 - **Your last message** stays pinned at the top.
-- **Repeat** replays the run like a video at 1×–8×. **Save** and **Open** export and import a run as `.jsonl`, to share or review it without spending tokens.
-- **Tree view** shows the same run as a collapsible list.
-- The top bar keeps only **🗂️ Chats**, **💬 Conversation**, **🗄️ Databases** (Odoo), **Scene | Tree** and **⋯**. The **⋯** menu has New chat, Center, Repeat + speed, Save, Open, Tests, Map, Connect, the usage panel and the guide.
+- **▶ Repeat** (in the timeline panel) replays the turn like a video at 1×–8×. **Save** and **Open** export and import a run as `.jsonl`, to share or review it without spending tokens.
+- **🏢 Office**: the same live scene, but each agent sits at its own desk; its monitor shows the tool it is using. Claude has the main desk and subagents sit in rows below; results fly back to whoever asked for them. Pick a style from the selector at the top left: 🌙 Dark, 🎨 Colorful, 🤍 White, 🏙️ Building, 🏡 Home or 🕹️ Cybercafé.
+- **📁 Files**: a folder tree of the files Claude read (👁), edited (✏️) or created (➕), how many times and by which agent, for this turn or the whole chat. The file being touched right now is highlighted; click to open it.
+- **📊 Usage**: chat cost, tokens generated, current context size and plan limits; tokens generated and context size per turn (click a bar to see that turn); a table per agent and per model.
+- **📜 History** shows the whole chat turn by turn (your message, tools, subagents and how long it took); earlier turns are folded.
+
+<p align="center"><img src="media/office.png" alt="Office view" width="900"><br><sub>🏢 Office: Claude splits the work among three subagents; each monitor shows the tool in use.</sub></p>
+<p align="center"><img src="media/office-styles.png" alt="Office styles" width="900"><br><sub>The same office in the 🕹️ Cybercafé style (there are 6 styles).</sub></p>
+<p align="center"><img src="media/files.png" alt="Files view" width="900"><br><sub>📁 Files: what Claude read, edited or created, and what is being touched right now.</sub></p>
+<p align="center"><img src="media/usage.png" alt="Usage view" width="900"><br><sub>📊 Usage: cost, tokens, context and plan limits, turn by turn.</sub></p>
+
+- The top bar keeps only **🗂️ Chats**, **💬 Conversation**, **🟢 Odoo** and **🗄️ Databases** (Odoo), **⏱**, **🤖 Scene · 🏢 Office · 📁 Files · 📊 Usage · 📜 History** and **⋯**. The chat button shows the chat's title. The **⋯** menu has New chat, Center, Save, Open, Tests, Map, Connect, the usage panel and the guide.
 
 ### 2. Manage your chats (🗂️)
 The **🗂️ ‹current chat› ▾** button opens the list of chats for the project, with a search box and a project picker.
@@ -49,9 +58,12 @@ The **🗂️ ‹current chat› ▾** button opens the list of chats for the pr
 ### 3. Talk to Claude from the viewer
 The bottom bar has two ways to send a message:
 - The **send button** (paper-plane icon, or just **Enter**) continues the **same** chat the viewer is showing, so you watch the robots work live. **Shift+Enter** adds a new line. While Claude answers, the button turns into a **■ stop** button.
+  - You can type while Claude answers: with text in the box the button sends and the message is **queued** (Claude reads it when it finishes what it is doing); with an empty box the button **stops** the answer.
+  - In 🚀 Auto mode there are no prompts: Claude just does it.
   - Claude keeps the full context, so you can keep answering with the send button.
   - If that chat is also open in the Claude Code panel (or a terminal), a banner says so. Sending then lets you choose: **send it in Claude Code** (copies it and focuses its input) or **continue here in a copy** (`--fork-session`, same context, the original stays untouched). Two processes on one chat would step on each other.
   - Its full replies appear in **💬 Conversation**, the conversation window with the whole chat history.
+  - Each reply has a copy button (whole reply), and each code block has its own copy button.
   - The Claude Code chat panel in VS Code doesn't show messages sent with the send button, so read them in 💬 Conversation.
 - **Attachments.** Paste images (Cmd/Ctrl+V), drag files onto the viewer (from the VS Code explorer, hold **Shift** while dropping) or use **📎**. You see thumbnails with ✕ before sending, and the attachments show up in 💬 Conversation. PNG/JPEG/GIF/WebP images up to 5 MB are sent as images; other files are sent by path (folders outside the workspace are added with `--add-dir`).
 - **Mode** (selector next to the text box, setting `agentViewer.mode`):
@@ -77,6 +89,17 @@ Open it from the **chat-bubble icon** in the activity bar, or with **⋯ → �
 
 ### 5. Odoo tools (only in Odoo projects)
 They turn on when the workspace contains `__manifest__.py`. In other projects nothing shows up.
+
+**Odoo server (🟢 Odoo in the viewer, or the *Odoo* item in the status bar).** Start, stop and restart your local `odoo-bin` with its `.conf`, also **restarting with `-u`** of the modules you pick.
+- The first time it finds how you run Odoo: the Odoo already running in a terminal (exact `python`, `odoo-bin` and `.conf`) or an `odoo-bin` + `.conf` in the workspace.
+- If an Odoo started in a terminal is using the port, it asks before stopping it so VS Code can manage it.
+- It waits until the database loads and tells you whether it started cleanly; errors link to the file and line, with **Send to Claude**.
+- The log goes to `~/.config/odoo-kit/run/`, shows up in the **Odoo · servidor** output, and Claude reads it with `odoo_log`.
+- Odoo runs on its own: **Reload Window** doesn't stop it, and VS Code picks it up again.
+- **Claude can do it too**: the `odoo_server` tool of the odoo-kit plugin (status, start, stop, restart with `update`/`install`) asks VS Code to restart Odoo and returns whether it loaded, the errors and the last log lines. So after changing a module Claude restarts with `-u` and checks the result itself. Claude Code asks for your permission the first time.
+
+<p align="center"><img src="media/odoo-server.png" alt="Odoo server" width="900"><br><sub>The 🟢 Odoo panel: start, stop, restart (also with <code>-u</code>), the log and the exact command. Claude does the same with <code>odoo_server</code>.</sub></p>
+
 
 **Databases (🗄️ in the viewer, or *Odoo: bases de datos*).** Lists the databases of your Odoo server and lets you **create**, **duplicate** (optionally neutralized), **rename**, **back up** (`.zip` with filestore or `.dump`), **restore** and **delete** them (you type the name to confirm). Each database is tagged 🧪 test database, 🔌 connected to Claude or ⚙️ `db_name` of the `.conf`, and has **Use for tests**, **Connect Claude** and **Open in browser**.
 - The server URL comes from `odooKit.serverUrl`, the Claude connection or `http_port` in the `.conf`.
@@ -132,7 +155,7 @@ Every warning also offers **💬 Ask Claude to fix it**.
 <p align="center"><img src="media/map-models.png" alt="Model map" width="900"><br><sub>For each model: who defines it and what every module adds.</sub></p>
 
 
-**Connect Claude to your Odoo** (**🔌 Connect**, read-only). Claude can look up real fields, final views after inheritance, installed modules and the server log in your test database. The connection is stored only on your computer, with permissions 600.
+**Connect Claude to your Odoo** (**🔌 Connect**; reading the database is read-only). Claude can look up real fields, final views after inheritance, installed modules and the server log in your test database. The connection is stored only on your computer, with permissions 600.
 
 **Claude Code plugin `odoo-kit`**, installable from the extension:
 - the same checks right after Claude edits a file;
@@ -182,11 +205,20 @@ Mira a [Claude Code](https://code.claude.com) trabajar, en vivo y animado. Cada 
 - **Robots.** Cada agente es un robot en su estación. Parpadea, te sigue con los ojos, levanta el brazo al usar una herramienta, piensa con una nube, habla con un globo que sale de su boca y celebra al terminar. Doble clic en un robot para acercarte.
 - **Herramientas.** Cada una sale de la mano del robot como una tarjeta con icono (📖 leer, ✏️ editar, ⌨️ terminal, 🔎 buscar, 🌐 web…). Al terminar, vuela a un estante de fichas. Pasa el mouse sobre cualquier elemento para ver un tooltip y haz clic para ver el detalle: el diff de una edición, el comando de Bash y **Abrir en el editor**.
 - **Subagentes.** Salen volando a su propia estación y devuelven un ✉️ al terminar.
-- **Línea de tiempo** tipo editor de video, con un carril por agente.
+- **⏱ Línea de tiempo** (oculta hasta que la abres): un panel a la derecha con un carril por agente; si se lanzan más agentes, aparecen más carriles. **◀ ▶** cambia de turno; mientras miras un turno anterior, lo que pasa en vivo espera y **● En vivo** te devuelve.
 - **Tu último mensaje** queda fijo arriba.
-- **Repetir** reproduce la sesión como video, de 1× a 8×. **Guardar** y **Abrir** exportan e importan la sesión como `.jsonl`, para compartirla o revisarla sin gastar tokens.
-- La vista **Árbol** muestra lo mismo como una lista desplegable.
-- La barra superior deja a la vista solo **🗂️ Chats**, **💬 Conversación**, **🗄️ Bases** (Odoo), **Escena | Árbol** y **⋯**. El menú **⋯** tiene Nuevo chat, Centrar, Repetir + velocidad, Guardar, Abrir, Tests, Mapa, Conectar, el panel de consumo y la guía.
+- **▶ Repetir** (en el panel de la línea de tiempo) reproduce el turno como video, de 1× a 8×. **Guardar** y **Abrir** exportan e importan la sesión como `.jsonl`, para compartirla o revisarla sin gastar tokens.
+- **🏢 Oficina**: la misma escena en vivo, pero cada agente en su escritorio; su monitor muestra la herramienta que usa. Claude tiene la mesa principal y los subagentes se sientan en filas debajo; los resultados vuelan hasta quien los pidió. Elige el estilo en el selector de arriba a la izquierda: 🌙 Oscura, 🎨 Colorida, 🤍 Blanca, 🏙️ Edificio, 🏡 Casa o 🕹️ Cibercafé.
+- **📁 Archivos**: un árbol de carpetas con los archivos que Claude leyó (👁), editó (✏️) o creó (➕), cuántas veces y qué agente, en este turno o en todo el chat. El que se está tocando en ese momento se resalta; clic para abrirlo.
+- **📊 Consumo**: coste del chat, tokens generados, tamaño del contexto y límites del plan; tokens generados y contexto por turno (clic en una barra para ver ese turno); una tabla por agente y por modelo.
+- **📜 Historial** muestra todo el chat turno a turno (tu mensaje, herramientas, subagentes y cuánto tardó); los turnos anteriores quedan plegados.
+
+<p align="center"><img src="media/office.png" alt="Vista oficina" width="900"><br><sub>🏢 Oficina: Claude reparte el trabajo entre tres subagentes; cada monitor muestra la herramienta que usa.</sub></p>
+<p align="center"><img src="media/office-styles.png" alt="Estilos de oficina" width="900"><br><sub>La misma oficina con el estilo 🕹️ Cibercafé (hay 6 estilos).</sub></p>
+<p align="center"><img src="media/files.png" alt="Vista archivos" width="900"><br><sub>📁 Archivos: qué leyó, editó o creó Claude, y qué se está tocando ahora.</sub></p>
+<p align="center"><img src="media/usage.png" alt="Vista consumo" width="900"><br><sub>📊 Consumo: coste, tokens, contexto y límites del plan, turno a turno.</sub></p>
+
+- La barra superior deja a la vista solo **🗂️ Chats**, **💬 Conversación**, **🟢 Odoo** y **🗄️ Bases** (Odoo), **⏱**, **🤖 Escena · 🏢 Oficina · 📁 Archivos · 📊 Consumo · 📜 Historial** y **⋯**. El botón de chats muestra el título del chat. El menú **⋯** tiene Nuevo chat, Centrar, Guardar, Abrir, Tests, Mapa, Conectar, el panel de consumo y la guía.
 
 ### 2. Gestionar tus chats (🗂️)
 El botón **🗂️ ‹chat actual› ▾** abre la lista de chats del proyecto, con buscador y selector de proyecto.
@@ -199,9 +231,12 @@ El botón **🗂️ ‹chat actual› ▾** abre la lista de chats del proyecto,
 ### 3. Hablar con Claude desde el visor
 La barra de abajo tiene dos formas de enviar un mensaje:
 - El **botón de enviar** (icono de avión de papel, o simplemente **Enter**) continúa **el mismo** chat que muestra el visor, y ves a los robots trabajar en vivo. **Shift+Enter** hace un salto de línea. Mientras Claude responde, el botón pasa a **■ detener**.
+  - Puedes escribir mientras Claude responde: con texto escrito el botón envía y el mensaje queda **en cola** (Claude lo lee al terminar lo que está haciendo); con el cuadro vacío, el botón **detiene** la respuesta.
+  - En modo 🚀 Auto no hay avisos: Claude lo hace directamente.
   - Claude conserva todo el contexto, así que puedes seguir respondiendo con el botón de enviar.
   - Si ese chat también está abierto en el panel de Claude Code (o en una terminal), un aviso lo indica. Al enviar puedes elegir: **enviarlo en Claude Code** (lo copia y enfoca su cuadro de texto) o **seguir aquí en una copia** (`--fork-session`, mismo contexto, el original queda intacto). Dos procesos sobre el mismo chat se pisan.
   - Sus respuestas completas salen en **💬 Conversación**, la ventana con todo el historial del chat.
+  - Cada respuesta tiene un botón para copiarla entera, y cada bloque de código tiene el suyo.
   - El chat de Claude Code en VS Code no muestra los mensajes enviados con el botón de enviar, así que léelos en 💬 Conversación.
 - **Adjuntos.** Pega imágenes (Cmd/Ctrl+V), arrastra archivos al visor (desde el explorador de VS Code, mantén **Shift** al soltar) o usa **📎**. Antes de enviar ves las miniaturas con ✕, y los adjuntos aparecen en 💬 Conversación. Las imágenes PNG/JPEG/GIF/WebP de hasta 5 MB se envían como imagen; el resto de archivos se envía por su ruta (las carpetas fuera del workspace se añaden con `--add-dir`).
 - **Modo** (selector junto al cuadro de texto, ajuste `agentViewer.mode`):
@@ -227,6 +262,17 @@ La opción **💬 Nuevo chat** del menú **⋯** abre un chat nuevo de Claude Co
 
 ### 5. Herramientas de Odoo (solo en proyectos Odoo)
 Se activan si el workspace tiene `__manifest__.py`. En otros proyectos no aparece nada.
+
+**Servidor de Odoo (🟢 Odoo en el visor, o el elemento *Odoo* de la barra de estado).** Inicia, detén y reinicia tu `odoo-bin` local con su `.conf`, también **reiniciando con `-u`** de los módulos que elijas.
+- La primera vez descubre cómo arrancas Odoo: el que ya corre en una terminal (el `python`, `odoo-bin` y `.conf` exactos) o un `odoo-bin` + `.conf` del workspace.
+- Si un Odoo abierto en una terminal ocupa el puerto, te pregunta antes de detenerlo para que lo gestione VS Code.
+- Espera a que la base cargue y te dice si arrancó bien; los errores llevan al archivo y la línea, con **Enviar a Claude**.
+- El log se guarda en `~/.config/odoo-kit/run/`, se ve en la salida **Odoo · servidor** y Claude lo lee con `odoo_log`.
+- Odoo corre por su cuenta: **Reload Window** no lo detiene y VS Code lo vuelve a encontrar.
+- **Claude también puede hacerlo**: la herramienta `odoo_server` del plugin odoo-kit (estado, iniciar, detener, reiniciar con `update`/`install`) le pide a VS Code que reinicie Odoo y devuelve si cargó, los errores y las últimas líneas del log. Así, después de cambiar un módulo, Claude reinicia con `-u` y comprueba el resultado él mismo. Claude Code te pide permiso la primera vez.
+
+<p align="center"><img src="media/odoo-server.png" alt="Servidor de Odoo" width="900"><br><sub>El panel 🟢 Odoo: iniciar, detener, reiniciar (también con <code>-u</code>), el log y cómo se arranca. Claude hace lo mismo con <code>odoo_server</code>.</sub></p>
+
 
 **Bases de datos (🗄️ en el visor, o *Odoo: bases de datos*).** Lista las bases de tu servidor de Odoo y permite **crear**, **duplicar** (con opción de neutralizar), **renombrar**, hacer **copia de seguridad** (`.zip` con filestore o `.dump`), **restaurar** y **eliminar** (hay que escribir el nombre para confirmar). Cada base lleva sus marcas: 🧪 de pruebas, 🔌 conectada a Claude o ⚙️ `db_name` del `.conf`, y tiene **Usar para pruebas**, **Conectar Claude** y **Abrir en el navegador**.
 - La URL del servidor sale de `odooKit.serverUrl`, de la conexión de Claude o del `http_port` del `.conf`.
@@ -282,7 +328,7 @@ Todos los avisos ofrecen además **💬 Pedir a Claude que lo corrija**.
 <p align="center"><img src="media/map-models.png" alt="Mapa de modelos" width="900"><br><sub>Para cada modelo: quién lo define y qué agrega cada módulo.</sub></p>
 
 
-**Conectar Claude con tu Odoo** (**🔌 Conectar**, solo lectura). Claude puede consultar los campos reales, la vista final después de todas las herencias, los módulos instalados y el log de tu base de pruebas. La conexión se guarda solo en tu equipo, con permisos 600.
+**Conectar Claude con tu Odoo** (**🔌 Conectar**; la base solo se lee). Claude puede consultar los campos reales, la vista final después de todas las herencias, los módulos instalados y el log de tu base de pruebas. La conexión se guarda solo en tu equipo, con permisos 600.
 
 **Plugin `odoo-kit` para Claude Code**, instalable desde la extensión:
 - las mismas revisiones justo después de que Claude edita un archivo;

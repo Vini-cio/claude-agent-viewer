@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Servidor MCP (stdio) de odoo-kit: deja que Claude consulte tu Odoo en ejecución, SOLO LECTURA.
+"""Servidor MCP (stdio) de odoo-kit: deja que Claude consulte tu Odoo en ejecución y controle tu servidor LOCAL.
 
-Herramientas: odoo_version, odoo_models, odoo_fields, odoo_view, odoo_search_read, odoo_modules, odoo_log.
-Solo llama a métodos de lectura (search_read, fields_get, get_views, search_count); nunca escribe.
+Herramientas de lectura: odoo_version, odoo_models, odoo_fields, odoo_view, odoo_search_read, odoo_modules, odoo_log.
+Solo llaman a métodos de lectura (search_read, fields_get, get_views, search_count); nunca escriben en la base.
+
+odoo_server (estado, iniciar, detener, reiniciar, reiniciar con -u/-i): no toca Odoo directamente; se lo pide a
+la extensión Agent Viewer de VS Code (que es quien arranca odoo-bin con tu .conf) por archivos en
+~/.config/odoo-kit/run/requests y espera el resultado: si arrancó bien, los errores del log y las últimas líneas.
 
 Conexión: ~/.config/odoo-kit/connections.json (la crea el comando de VS Code "Odoo: conectar Claude con
 mi Odoo"), con una entrada por carpeta de proyecto:
@@ -12,12 +16,17 @@ También acepta variables de entorno ODOO_URL, ODOO_DB, ODOO_LOGIN, ODOO_PASSWOR
 Prueba rápida: odoo_mcp.py --check
 Solo usa la librería estándar de Python 3.8+.
 """
+import hashlib
 import json
 import os
 import sys
+import time
+import uuid
 import xmlrpc.client
 
 CONFIG = os.path.join(os.path.expanduser("~"), ".config", "odoo-kit", "connections.json")
+RUN_DIR = os.path.join(os.path.expanduser("~"), ".config", "odoo-kit", "run")
+REQ_DIR = os.path.join(RUN_DIR, "requests")
 PROTOCOL = "2025-06-18"
 MAX_ROWS = 100
 
@@ -75,9 +84,61 @@ TOOLS = [
                      "order": {"type": "string"}}, "required": ["model"]}},
     {"name": "odoo_modules", "description": "Módulos de la base de datos con su estado (installed, to upgrade, uninstalled…) y versión instalada. Útil para saber si un módulo está instalado o pendiente de actualizar.",
      "inputSchema": {"type": "object", "properties": {"search": {"type": "string", "description": "Opcional: filtra por nombre técnico"}, "state": {"type": "string", "description": "Opcional: installed, uninstalled, to upgrade…"}}}},
-    {"name": "odoo_log", "description": "Últimas líneas del log del servidor Odoo (si el .conf tiene 'logfile'). Útil para ver tracebacks recientes.",
+    {"name": "odoo_server", "description": "Controla el servidor Odoo LOCAL de desarrollo a través de VS Code (Agent Viewer): status, start, stop o restart. "
+     "Con restart/start puedes pasar update (módulos para -u) o install (para -i): así aplicas tus cambios de Python, XML o datos. "
+     "Espera a que Odoo arranque y devuelve si cargó bien, los errores del log (con archivo y línea) y las últimas líneas. "
+     "Úsalo después de cambiar código de un módulo para comprobar que carga sin errores. Requiere VS Code abierto con el proyecto.",
+     "inputSchema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["status", "start", "stop", "restart"]},
+         "update": {"type": "array", "items": {"type": "string"}, "description": "Módulos a actualizar (-u) al iniciar/reiniciar"},
+         "install": {"type": "array", "items": {"type": "string"}, "description": "Módulos a instalar (-i) al iniciar/reiniciar"}},
+         "required": ["action"]}},
+    {"name": "odoo_log", "description": "Últimas líneas del log del servidor Odoo (el 'logfile' del .conf o, si lo arranca VS Code, su log). Útil para ver tracebacks recientes.",
      "inputSchema": {"type": "object", "properties": {"lines": {"type": "integer", "default": 120}, "filter": {"type": "string", "description": "Opcional: solo líneas que contengan este texto (por ejemplo ERROR)"}}}},
 ]
+
+
+def server_request(folder, a):
+    """Pide a la extensión de VS Code que arranque/detenga/reinicie Odoo y espera el resultado."""
+    action = a.get("action") or "status"
+    if action not in ("status", "start", "stop", "restart"):
+        raise RuntimeError("action debe ser status, start, stop o restart")
+    os.makedirs(REQ_DIR, exist_ok=True)
+    rid = uuid.uuid4().hex[:12]
+    base = os.path.join(REQ_DIR, rid)
+    req = {"id": rid, "folder": folder, "action": action, "update": [m for m in a.get("update") or [] if m],
+           "install": [m for m in a.get("install") or [] if m], "at": int(time.time() * 1000)}
+    with open(base + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(req, f)
+    os.replace(base + ".tmp", base + ".json")
+    try:
+        t0 = time.time()
+        while not os.path.exists(base + ".ack"):
+            if time.time() - t0 > 8:
+                raise RuntimeError("Ninguna ventana de VS Code atendió el pedido. Abre VS Code con este proyecto y la extensión "
+                                   "Agent Viewer (0.10 o más nueva); o arranca Odoo tú mismo.")
+            time.sleep(0.25)
+        while not os.path.exists(base + ".result.json"):
+            if time.time() - t0 > 600:
+                raise RuntimeError("Odoo tardó más de 10 minutos en responder; mira el log con odoo_log.")
+            time.sleep(0.5)
+        res = json.load(open(base + ".result.json", encoding="utf-8"))
+    finally:
+        for ext in (".json", ".ack", ".result.json"):
+            try:
+                os.remove(base + ext)
+            except OSError:
+                pass
+    keep = ("ok", "state", "text", "error", "secs", "db", "port", "pid", "conf", "lastExit", "errors", "tail")
+    return {k: res[k] for k in keep if k in res and res[k] not in (None, "", [])}
+
+
+def connection_folder():
+    return load_connection()[1]
+
+
+def run_log_file(folder):
+    return os.path.join(RUN_DIR, hashlib.sha1(folder.encode()).hexdigest()[:12] + ".log")
 
 
 def run_tool(odoo, name, a):
@@ -125,7 +186,10 @@ def run_tool(odoo, name, a):
     if name == "odoo_log":
         lf = odoo.conf.get("logfile")
         if not lf or not os.path.isfile(lf):
-            raise RuntimeError("No hay archivo de log: agrega 'logfile = /ruta/odoo.log' al .conf de Odoo y vuelve a conectar desde VS Code.")
+            lf = run_log_file(odoo.source)  # el log del Odoo que arranca VS Code
+        if not os.path.isfile(lf):
+            raise RuntimeError("No hay archivo de log: arranca Odoo desde VS Code (Odoo: iniciar servidor, o la herramienta odoo_server) "
+                               "o agrega 'logfile = /ruta/odoo.log' al .conf.")
         lines = open(lf, encoding="utf-8", errors="ignore").read().splitlines()
         f = a.get("filter")
         if f:
@@ -160,8 +224,9 @@ def serve():
         if method == "initialize":
             client = (msg.get("params") or {}).get("protocolVersion") or PROTOCOL
             reply(id_, {"protocolVersion": client, "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "odoo-kit", "version": "0.2.0"},
-                        "instructions": "Consultas de solo lectura a la base Odoo del proyecto. Úsalas para confirmar campos, vistas finales y módulos instalados antes de escribir código."})
+                        "serverInfo": {"name": "odoo-kit", "version": "0.3.0"},
+                        "instructions": "Consultas de solo lectura a la base Odoo del proyecto (confirma campos, vistas finales y módulos instalados antes de escribir código) "
+                                        "y control del servidor Odoo local con odoo_server: después de cambiar un módulo, reinícialo con update=[módulo] y revisa los errores que devuelve."})
         elif method == "ping":
             reply(id_, {})
         elif method == "tools/list":
@@ -169,8 +234,11 @@ def serve():
         elif method == "tools/call":
             p = msg.get("params") or {}
             try:
-                odoo = odoo or Odoo()
-                data = run_tool(odoo, p.get("name"), p.get("arguments") or {})
+                if p.get("name") == "odoo_server":  # no necesita la conexión XML-RPC (Odoo puede estar apagado)
+                    data = server_request(connection_folder(), p.get("arguments") or {})
+                else:
+                    odoo = odoo or Odoo()
+                    data = run_tool(odoo, p.get("name"), p.get("arguments") or {})
                 text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1, default=str)
                 reply(id_, {"content": [{"type": "text", "text": text[:200000]}], "isError": False})
             except xmlrpc.client.Fault as e:

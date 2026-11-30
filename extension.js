@@ -119,6 +119,7 @@ async function onMessage(context, m) {
     if (pendingDbs) { pendingDbs = false; post({ type: 'openDbs' }); }
   }
   if (m.cmd === 'stopAsk') claude.stopAsk();
+  if (m.cmd === 'copy' && typeof m.text === 'string') { await vscode.env.clipboard.writeText(m.text); vscode.window.setStatusBarMessage('$(check) Copiado al portapapeles', 2000); }
   if (m.cmd === 'approve') claude.respond(m);
   if (m.cmd === 'setMode') claude.setMode(m.mode);
   if (m.cmd === 'listChats') post({ type: 'chats', ...claude.chatList(m.dir), viewing: watcher && watcher.file });
@@ -161,17 +162,38 @@ function post(msg) { if (panel) panel.webview.postMessage(msg); }
 
 function watch(file) {
   stopWatching(false);
-  const { title } = describeSession(file);
-  post({ type: 'session', file, title: title || path.basename(file, '.jsonl').slice(0, 8), pinned });
+  post({ type: 'session', file, title: chatName(file), pinned });
+  lastTitle = chatName(file); titleTick = 0; sendCost(file, true);
   watcher = new SessionWatcher(file, (events, initial) => { post({ type: 'batch', events, initial }); odoo.onEvents(events); });
   post({ type: 'history', items: readConversation(file) });  // conversación completa para la ventana 💬
   lastOwner = ''; checkOwner();
+}
+
+// Nombre del chat para el botón: el título que le pone Claude o, mientras no exista, el inicio de tu primer mensaje
+function chatName(file) {
+  const { title, prompt } = describeSession(file);
+  if (title) return title;
+  const p = String(prompt || '').replace(/\s+/g, ' ').trim();
+  return p ? (p.length > 40 ? p.slice(0, 40) + '…' : p) : path.basename(file, '.jsonl').slice(0, 8);
+}
+let lastTitle = '', titleTick = 0, lastCost = null;
+// coste y uso por modelo del chat (lo anota Claude Code en el transcript), para la vista 📊 Consumo
+function sendCost(file, force) {
+  const info = require('./claude-hub').sessionInfo(file);
+  if (!info) return;
+  if (!force && info.cost === lastCost) return;
+  lastCost = info.cost; post({ type: 'sessionCost', cost: info.cost, models: info.models || {} });
 }
 
 // Avisa al visor si el chat que muestra está abierto en Claude Code (panel de VS Code o terminal)
 let ownerTimer = null, lastOwner = '';
 function checkOwner() {
   if (!panel || !claude) return;
+  if (watcher && watcher.file && ++titleTick % 5 === 0) {  // el título lo pone Claude al rato: se revisa cada 10 s
+    const t = chatName(watcher.file);
+    if (t !== lastTitle) { lastTitle = t; post({ type: 'sessionTitle', title: t }); }
+    sendCost(watcher.file);
+  }
   const id = watcher && watcher.file ? path.basename(watcher.file, '.jsonl') : null;
   const owner = id && !claude.isAsking() ? claude.liveOwner(id) : null;
   const key = JSON.stringify(owner);

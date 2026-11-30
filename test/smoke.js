@@ -78,6 +78,17 @@ setTimeout(() => {
     ok('shiftEnterKeeps', p.value === 'hola');
     p.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     ok('enterSends', JSON.stringify(__msgs.filter(m => m.cmd === 'askClaude').pop()));
+    // con Claude respondiendo: texto escrito → el botón envía (en cola); vacío → detiene
+    ok('askingEmptyIsStop', document.querySelector('#askHere').getAttribute('aria-label'));
+    p.value = 'otra'; p.dispatchEvent(new Event('input'));
+    ok('askingDraftIsSend', document.querySelector('#askHere').getAttribute('aria-label'));
+    const nBefore = __msgs.filter(m => m.cmd === 'askClaude').length;
+    p.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    ok('queuedSends', __msgs.filter(m => m.cmd === 'askClaude').length === nBefore + 1 && p.value === '');
+    send({ type: 'askTurn', busy: false });
+    ok('idleHidesTyping', getComputedStyle(document.querySelector('.typing')).display === 'none' && document.querySelector('#askHere').getAttribute('aria-label') === 'Enviar');
+    send({ type: 'askTurn', busy: true });
+    ok('busyShowsTyping', getComputedStyle(document.querySelector('.typing')).display !== 'none');
 
     send({ type: 'askState', running: false, ok: true, quiet: true });
     send({ type: 'sessionOwner', owner: { pid: 1, where: 'vscode', busy: true, status: 'busy' } });
@@ -105,7 +116,7 @@ setTimeout(() => {
     ] });
   } catch (e) { __errors.push('step: ' + e.message + ' ' + (e.stack || '').split('\\n')[1]); }
   setTimeout(() => {
-    try { ok('quickQuestion', sign && sign.kind); } catch (e) { __errors.push('quick: ' + e.message); }
+    try { draw(performance.now()); ok('quickQuestion', sign && sign.kind); } catch (e) { __errors.push('quick: ' + e.message); }
     // pregunta pendiente que solo se ve en el transcript: cartel/globo, sin tarjeta con el JSON
     send({ type: 'session', file: '/tmp/z.jsonl', title: 'Confirmación', pinned: false });
     send({ type: 'batch', initial: true, events: [
@@ -119,6 +130,73 @@ setTimeout(() => {
         ok('questionSummary', S.nodes.get('q1').summary);
         ok('noToolCard', S.nodes.get('root').busy === false);
       } catch (e) { __errors.push('waiting: ' + e.message); }
+      try {
+        // dos turnos con código en la respuesta
+        send({ type: 'session', file: '/tmp/t.jsonl', title: 'Turnos', pinned: false });
+        const T0 = Date.now() - 60000;
+        send({ type: 'batch', initial: true, events: [
+          { type: 'viewer_prompt', prompt: 'primero', _ts: T0 },
+          { type: 'assistant', parent_tool_use_id: null, _ts: T0 + 1000, message: { id: 'a1', content: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'ls' } }] } },
+          { type: 'user', parent_tool_use_id: null, _ts: T0 + 2000, message: { content: [{ type: 'tool_result', tool_use_id: 'b1', content: 'ok' }] } },
+          { type: 'assistant', parent_tool_use_id: null, _ts: T0 + 3000, message: { id: 'a2', content: [{ type: 'text', text: 'Ejecuta esto:\\n\`\`\`bash\\nnpm test\\n\`\`\`' }] } },
+          { type: 'viewer_prompt', prompt: 'segundo', _ts: T0 + 10000 },
+          { type: 'assistant', parent_tool_use_id: null, _ts: T0 + 11000, message: { id: 'a3', model: 'claude-opus-5-5', usage: { input_tokens: 5, cache_read_input_tokens: 42000, output_tokens: 900 }, content: [{ type: 'text', text: 'Hecho' }] } },
+        ] });
+        // tercer turno con subagente, archivos y tokens (para las vistas oficina, archivos y consumo)
+        send({ type: 'batch', events: [
+          { type: 'viewer_prompt', prompt: 'revisa el módulo de ventas', _ts: T0 + 20000 },
+          { type: 'assistant', parent_tool_use_id: null, _ts: T0 + 21000, message: { id: 'c1', model: 'claude-opus-5-5', usage: { input_tokens: 3, cache_read_input_tokens: 60000, output_tokens: 2400 }, content: [
+            { type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/p/addons/sale_x/models/sale.py' } },
+            { type: 'tool_use', id: 'ag1', name: 'Agent', input: { subagent_type: 'Explore', description: 'buscar vistas' } }] } },
+          { type: 'user', parent_tool_use_id: null, _ts: T0 + 22000, message: { content: [{ type: 'tool_result', tool_use_id: 'r1', content: 'ok' }] } },
+          { type: 'assistant', parent_tool_use_id: 'ag1', _ts: T0 + 23000, message: { id: 's1', model: 'claude-haiku-5-5', usage: { input_tokens: 10, cache_read_input_tokens: 8000, output_tokens: 700 }, content: [{ type: 'tool_use', id: 'r2', name: 'Read', input: { file_path: '/p/addons/sale_x/views/sale_views.xml' } }] } },
+          { type: 'assistant', parent_tool_use_id: null, _ts: T0 + 24000, message: { id: 'c2', model: 'claude-opus-5-5', usage: { input_tokens: 3, cache_read_input_tokens: 64000, output_tokens: 1500 }, content: [
+            { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: '/p/addons/sale_x/models/sale.py', old_string: 'a', new_string: 'b' } },
+            { type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: '/p/addons/sale_x/tests/test_sale.py', content: 'x' } }] } },
+        ] });
+        send({ type: 'sessionCost', cost: 3.74, models: { 'claude-opus-5-5': { costUSD: 3.5, outputTokens: 4800 }, 'claude-haiku-5-5': { costUSD: 0.24, outputTokens: 700 } } });
+        setView('files');
+        ok('filesView', document.querySelector('#files .sub').textContent);
+        setView('usage');
+        ok('usageTiles', [...document.querySelectorAll('#usage .tile .v')].map(t => t.textContent));
+        ok('usageBars', document.querySelectorAll('#usage .bars .bar').length);
+        setView('office'); draw(performance.now());
+        ok('officeView', view === 'office' && !document.body.classList.contains('tree'));
+        setView('scene');
+        ok('turns', turns.length);
+        ok('treeTurns', document.querySelectorAll('#tree .tnode.turn').length);
+        ok('tlHiddenByDefault', !tlShown());
+        document.querySelector('#tlBtn').click(); measureUi(); draw(performance.now());
+        ok('tlShown', tlShown() && !!tl && Math.round(tl.w) > 0);
+        ok('turnLabel', document.querySelector('#tlTurn').textContent);
+        document.querySelector('#tlPrev').click();
+        ok('browsingPrev', browsing && S.nodes.get('root').prompt === 'segundo');
+        send({ type: 'batch', events: [{ type: 'assistant', parent_tool_use_id: null, _ts: Date.now(), message: { id: 'a4', content: [{ type: 'text', text: 'en vivo' }] } }] });
+        ok('liveQueued', pending.length === 1 && document.querySelector('#tlLive').textContent);
+        document.querySelector('#tlLive').click();
+        ok('backLive', !browsing && pending.length === 0 && S.nodes.get('root').prompt === 'revisa el módulo de ventas');
+        ok('codeCopyButtons', document.querySelectorAll('#chatlog .msg.claude .ccode').length);
+        document.querySelector('#chatlog .ccode').click();
+        ok('copyCode', JSON.stringify(__msgs.filter(m => m.cmd === 'copy').pop()));
+        document.querySelector('#chatlog .mcopy').click();
+        ok('copyMsg', (__msgs.filter(m => m.cmd === 'copy').pop() || {}).text);
+        send({ type: 'sessionTitle', title: 'Un título largo de prueba' });
+        ok('sessionLabel', document.querySelector('#session').textContent);
+        ok('youIcon', document.querySelector('#ask .who').textContent);
+        send({ type: 'odooMode', on: true });
+        send({ type: 'odooServer', state: 'running', text: 'en marcha', port: 8069, db: 'nova', conf: '/x/odoo.conf', bin: '/x/odoo-bin', python: 'python', readyAt: Date.now(), errors: [{ title: 'ParseError en vista', frame: { file: '/x/views.xml', line: 12 } }] });
+        ok('srvBtn', document.querySelector('#srvBtn').textContent);
+        document.querySelector('#srvBtn').click();
+        ok('srvPanel', [...document.querySelectorAll('#pbody .btn')].map(b => b.textContent));
+        [...document.querySelectorAll('#pbody .btn')].find(b => b.textContent.includes('Reiniciar')).click();
+        ok('srvRestartMsg', JSON.stringify(__msgs.filter(m => m.cmd === 'odooServer').pop()));
+        closePanel();
+        toggleChat(true); measureUi();
+        const pp = document.querySelector('#prompt'); pp.value = Array(14).fill('una línea larga de texto para ver cómo crece la barra').join('\\n'); growPrompt();
+        ok('sendBtnHeight', Math.round(document.querySelector('#askHere').getBoundingClientRect().height));
+        ok('chatTop', Math.round(document.querySelector('#chat').getBoundingClientRect().top) - Math.round(document.querySelector('#top').getBoundingClientRect().bottom));
+        if (window.__VIEW) { toggleChat(false); setView(window.__VIEW); if (window.__STYLE) setOfficeStyle(window.__STYLE); $('#prompt').value = ''; growPrompt(); measureUi(); layout(1); draw(performance.now()); draw(performance.now() + 500); }
+      } catch (e) { __errors.push('turns: ' + e.message + ' ' + (e.stack || '').split('\\n')[1]); }
       R.errors = __errors;
       const pre = document.createElement('pre'); pre.id = 'smoke'; pre.textContent = JSON.stringify(R); document.body.append(pre);
     }, 600);
@@ -126,7 +204,7 @@ setTimeout(() => {
 }, 800);
 </script>`;
 
-const page = html.replace('<head>', '<head>' + stub).replace('</body>', test + '</body>');
+const page = html.replace('<head>', '<head>' + stub + (process.env.VIEW ? `<script>window.__VIEW = ${JSON.stringify(process.env.VIEW)}; window.__STYLE = ${JSON.stringify(process.env.STYLE || '')}</script>` : '')).replace('</body>', test + '</body>');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-smoke-'));
 const file = path.join(dir, 'index.html'), shot = path.join(dir, 'screen.png');
 fs.writeFileSync(file, page);

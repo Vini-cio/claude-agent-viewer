@@ -260,7 +260,8 @@ function describe(req) {
 
 function activate(context, viewer, claudeBinary) {
   const chats = new ChatsTree(), autos = new AutomationsTree(claudeBinary), usage = new UsageTree(context.globalState);
-  let asking = null, askingFile = null;
+  let asking = null, askingFile = null, queuedCount = 0, turnBusy = false;  // turnBusy: Claude está trabajando en un mensaje ahora
+  const queue = [];  // mensajes que llegaron justo cuando Claude cerraba
   const pending = new Map();   // permisos que Claude espera: request_id → pedido
   context.subscriptions.push(
     vscode.window.createTreeView('agentViewer.chats', { treeDataProvider: chats, canSelectMany: true }),
@@ -308,7 +309,14 @@ function activate(context, viewer, claudeBinary) {
 
   // Botón de enviar del visor: continúa la sesión que muestra el visor; los permisos se aprueban con los carteles del robot
   function askHere(msg, sessionFile, opts = {}) {
-    if (asking) return vscode.window.showWarningMessage('Claude ya está respondiendo un mensaje enviado desde el visor.');
+    if (asking) {  // Claude está respondiendo: el mensaje queda en cola
+      const wsDir0 = (((vscode.workspace.workspaceFolders || [])[0] || {}).uri || {}).fsPath;
+      let b0; try { b0 = buildContent(msg.text, msg.attachments || [], wsDir0); } catch (err) { return vscode.window.showErrorMessage('No pude preparar los adjuntos: ' + err.message); }
+      if (!opts.fork && asking.send(b0.content)) { turnBusy = true; viewer.post({ type: 'askTurn', busy: true }); viewer.post({ type: 'queued', count: ++queuedCount }); return; }
+      queue.push({ msg, sessionFile, opts }); viewer.post({ type: 'queued', count: ++queuedCount });  // está terminando: se envía al cerrar
+      return;
+    }
+    queuedCount = 0;
     const sessionId = sessionFile ? path.basename(sessionFile, '.jsonl') : null;
     const owner = sessionId && !opts.fork ? liveOwner(sessionId) : null;
     if (owner) {  // el chat está abierto en Claude Code: no lo tocamos, el visor ofrece alternativas
@@ -343,13 +351,13 @@ function activate(context, viewer, claudeBinary) {
           usage.refresh();
           viewer.post({ type: 'limits', windows: e.rate_limit_info.unifiedWindows || {} });
         }
-        if (e.type === 'result') lastResult = e;
+        if (e.type === 'result') { lastResult = e; if (turnBusy) { turnBusy = false; viewer.post({ type: 'askTurn', busy: false }); } }
+        else if (!turnBusy && (e.type === 'assistant' || e.type === 'stream_event')) { turnBusy = true; viewer.post({ type: 'askTurn', busy: true }); }
       },
       onPermission: req => {
         if (currentMode() === 'auto' && req.tool !== 'AskUserQuestion') {
           handle.respond(req.id, { behavior: 'allow', updatedInput: req.input });
-          viewer.post({ type: 'autoApproved', tool: req.tool, text: describe(req) });
-          return;
+          return;  // modo Auto: sin avisos, lo hace directamente
         }
         pending.set(req.id, req);
         viewer.post({ type: 'approval', req });
@@ -367,9 +375,12 @@ function activate(context, viewer, claudeBinary) {
         viewer.post({ type: 'askState', running: false, ok, stopped: handle.stopped, cost: result && result.total_cost_usd,
           denied: result && result.permission_denials && result.permission_denials.length,
           error: ok || handle.stopped ? null : (result && result.is_error && typeof result.result === 'string' && result.result) || stderr[stderr.length - 1] || `claude terminó con código ${code}` });
+        const next = handle.stopped ? null : queue.shift();
+        if (handle.stopped) queue.length = 0;
+        if (next) setTimeout(() => askHere(next.msg, next.sessionFile || sessionFile, next.opts), 300);
       },
     });
-    asking = handle;
+    asking = handle; turnBusy = true;
     viewer.post({ type: 'askState', running: true, mode });
   }
   function stopAsk() { if (asking) { asking.stopped = true; asking.stop(); } }

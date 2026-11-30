@@ -71,7 +71,7 @@
   .msg pre { margin: 6px 0; max-height: 260px; } .msg code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: #0a0f1d; padding: 1px 4px; border-radius: 4px; }
   .msg p { margin: 0 0 6px; } .msg p:last-child { margin-bottom: 0; } .msg ul { margin: 4px 0; padding-left: 18px; }
   .msg .when { font-size: 10px; color: var(--muted); margin-top: 4px; text-align: right; }
-  .typing { align-self: flex-start; color: var(--muted); font-size: 12px; display: none; } body.asking .typing { display: block; }
+  .typing { align-self: flex-start; color: var(--muted); font-size: 12px; display: none; } body.asking:not(.idle) .typing { display: block; }
   .typing i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); margin-right: 3px; animation: blink 1.2s infinite; }
   .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
   @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
@@ -88,8 +88,42 @@
   body:not(.vs) .vsonly { display: none; }
   #graph { position: fixed; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   #graph.drag { cursor: grabbing; }
-  #tree { position: fixed; inset: 0; overflow: auto; padding: 70px 16px 120px; display: none; }
-  body.tree #tree { display: block; }
+  #tree { position: fixed; inset: 0; overflow: auto; padding: 120px 16px 120px; display: none; background: var(--bg); }
+  body.tree.v-history #tree { display: block; }
+  .hview { position: fixed; inset: 0; overflow: auto; padding: 120px 16px 120px; display: none; background: var(--bg); }
+  body.tree.v-files #files, body.tree.v-usage #usage { display: block; }
+  .hwrap { max-width: 980px; margin: 0 auto; }
+  .hview h2 { font-size: 15px; margin: 6px 0 2px; } .hview .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .hview h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 18px 0 8px; }
+  .seg2 { display: inline-flex; margin-left: 8px; } .seg2 .btn { padding: 3px 9px; font-size: 11.5px; }
+  .seg2 .btn:first-child { border-radius: 7px 0 0 7px; } .seg2 .btn:last-child { border-radius: 0 7px 7px 0; margin-left: -1px; }
+  /* archivos */
+  .frow { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; font-size: 12.5px; cursor: pointer; }
+  .frow:hover { background: var(--bg2); }
+  .frow .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frow.dir { color: var(--muted); font-weight: 600; } .frow.dir .fname { color: var(--text); }
+  .frow .fc { font-size: 11px; color: var(--muted); flex: none; } .frow .fc b { color: var(--text); font-weight: 600; }
+  .frow .who { display: inline-flex; gap: 3px; flex: none; } .frow .who i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .frow.live { background: rgba(224,168,58,.12); } .frow.live .fname::after { content: ' ● ahora'; color: var(--tool); font-size: 11px; animation: pulse 1s infinite; }
+  .fkids { margin-left: 16px; border-left: 1px solid var(--border); padding-left: 4px; } .fkids.collapsed { display: none; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin: 4px 0 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  /* consumo */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .tile .k { font-size: 11px; color: var(--muted); } .tile .v { font-size: 22px; font-weight: 700; margin-top: 2px; } .tile .s { font-size: 11px; color: var(--muted); }
+  .chart { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 12px 8px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--border); position: relative; margin-top: 22px; }
+  .bars .bar { flex: 1; min-width: 3px; max-width: 36px; background: #338ced; border-radius: 4px 4px 0 0; cursor: pointer; position: relative; }
+  .bars .bar:hover, .bars .bar.on { filter: brightness(1.25); }
+  .bars .bar.cur { outline: 2px solid var(--text); outline-offset: 1px; }
+  .axis { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-top: 4px; }
+  .ymax { position: absolute; top: -2px; left: 0; font-size: 10.5px; color: var(--muted); transform: translateY(-100%); }
+  .gridl { position: absolute; left: 0; right: 0; border-top: 1px dashed #1f2a47; pointer-events: none; }
+  table.ut { width: 100%; border-collapse: collapse; font-size: 12.5px; } table.ut th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  table.ut td { padding: 5px 8px; border-bottom: 1px solid #1a2440; } table.ut td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  #vtip { position: fixed; z-index: 40; display: none; pointer-events: none; background: #050811; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12px; max-width: 320px; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+  #vtip b { font-variant-numeric: tabular-nums; } #vtip .m { color: var(--muted); font-size: 11px; }
   body.tree #graph { display: none; }
   #hint { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); color: var(--muted);
           text-align: center; pointer-events: none; max-width: 420px; padding: 0 16px; }
@@ -142,8 +176,45 @@
   .diff .add { color: #6fe0a8; background: rgba(63,207,142,.08); display: block; }
   .log { color: var(--err); font-size: 12px; }
 
+  /* ---------- tooltips propios (aparecen al instante) ---------- */
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; white-space: nowrap;
+    padding: 4px 8px; border-radius: 6px; background: #050811; border: 1px solid var(--border); color: var(--text);
+    font: 500 11.5px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; box-shadow: 0 4px 14px rgba(0,0,0,.5); pointer-events: none; }
+  .seg [data-tip]:first-child:hover::after, #tlBtn:hover::after { right: auto; left: 0; }
+  .btn.icon { padding: 5px 9px; font-size: 13px; line-height: 1; }
+
+  /* ---------- línea de tiempo (panel derecho, se muestra con ⏱) ---------- */
+  #tlhead { position: fixed; z-index: 5; display: none; flex-direction: column; gap: 6px; padding: 8px 10px 6px; }
+  body.tl:not(.tree) #tlhead.on { display: flex; }
+  .tlrow { display: flex; align-items: center; gap: 6px; font-size: 12px; } .tlrow b { font-size: 12.5px; }
+  #tlTurn { color: var(--muted); font-size: 11.5px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tlhead .btn { padding: 3px 8px; font-size: 11.5px; }
+  #tlhead .ib:disabled { opacity: .3; cursor: default; }
+  .btn.live { display: none; border-color: var(--ok); color: var(--ok); } .btn.live.show { display: inline-block; }
+
+  #officeBar { position: fixed; z-index: 5; display: none; } body.office #officeBar { display: block; }
+  #officeBar select { padding: 5px 8px; font-size: 12px; background: var(--panel); backdrop-filter: blur(8px); }
+  #officeBar [data-tip]:hover::after { right: auto; left: 0; }
+
+  /* ---------- historial (antes "árbol") ---------- */
+  .tnode.turn { border-left-color: var(--root); margin-bottom: 10px; }
+  .tnode.turn > .trow .badge { background: var(--root); }
+  .tnode.turn > .trow .tsum { color: var(--text); }
+  #tree .empty { color: var(--muted); text-align: center; margin-top: 30vh; }
+
+  /* ---------- copiar respuestas y código ---------- */
+  .msg { position: relative; }
+  .msg .mcopy { position: absolute; top: 5px; right: 6px; }
+  .cbtn { background: #0e1426; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; cursor: pointer; padding: 3px 5px; line-height: 0; }
+  .cbtn:hover { color: var(--text); border-color: var(--root); } .cbtn.ok { color: var(--ok); border-color: var(--ok); }
+  .cbtn svg { width: 13px; height: 13px; }
+  .msg .code { position: relative; } .msg .code .cbtn { position: absolute; top: 5px; right: 5px; opacity: .8; }
+  .msg .code pre { padding-right: 34px; }
+  .msg.claude .who { padding-right: 28px; }
+
   /* ---------- barra superior compacta y menú ⋯ ---------- */
-  .btn.sess { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn.sess { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .seg { display: inline-flex; } .seg .btn:first-child { border-radius: 7px 0 0 7px; } .seg .btn:last-child { border-radius: 0 7px 7px 0; margin-left: -1px; }
   .menuwrap { position: relative; }
   #menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 230px; display: none; flex-direction: column; padding: 6px;
@@ -155,7 +226,10 @@
   #menu hr { border: 0; border-top: 1px solid var(--border); margin: 5px 2px; width: auto; }
 
   /* ---------- barra de prompt: adjuntos, modo, detener ---------- */
-  #bar { flex-wrap: wrap; align-items: stretch; }
+  #bar { flex-wrap: wrap; align-items: flex-end; }
+  #bar > .askbtn, #bar > #run { height: 36px; flex: none; }
+  body.vs #prompt { min-height: 36px; max-height: 160px; overflow-y: auto; line-height: 1.45; }
+  #prompt::-webkit-scrollbar { width: 6px; } #prompt::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
   #atts { flex-basis: 100%; display: none; gap: 6px; flex-wrap: wrap; padding: 2px 2px 4px; }
   .att { position: relative; display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 4px 24px 4px 4px; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; font-size: 11.5px; }
   .att img { width: 40px; height: 40px; object-fit: cover; border-radius: 5px; }
@@ -219,6 +293,9 @@
 <body>
 <canvas id="graph"></canvas>
 <div id="tree"></div>
+<div id="files" class="hview"></div>
+<div id="usage" class="hview"></div>
+<div id="vtip"></div>
 <div id="hint">Escribe un prompt abajo y pulsa <b>Ejecutar</b>.<br>Cada agente es un robot: verás qué herramienta usa, sus subagentes y cuándo te devuelven el resultado.</div>
 
 <div id="top">
@@ -229,17 +306,15 @@
   <div class="btns">
     <button class="btn vsonly sess" id="session" title="Tus chats de Claude: abrir, continuar en la terminal o eliminar">🗂️ Chats ▾</button>
     <button class="btn vsonly" id="chatBtn" title="Conversación completa de este chat (aquí lees las respuestas de Claude)">💬 Conversación</button>
+    <button class="btn odoo odooonly" id="srvBtn" data-tip="Servidor de Odoo: iniciar, detener, reiniciar">⚪ Odoo</button>
     <button class="btn odoo odooonly" id="dbBtn" title="Bases de datos de Odoo: crear, duplicar, copia de seguridad, restaurar…">🗄️ Bases</button>
-    <span class="seg"><button class="btn on" id="vGraph">Escena</button><button class="btn" id="vTree">Árbol</button></span>
+    <button class="btn icon" id="tlBtn" data-tip="Línea de tiempo: qué hizo cada agente y cuándo">⏱</button>
+    <span class="seg"><button class="btn icon on" id="vGraph" data-view="scene" data-tip="Escena: los agentes en vivo">🤖</button><button class="btn icon" id="vOffice" data-view="office" data-tip="Oficina: cada agente en su escritorio">🏢</button><button class="btn icon" id="vFiles" data-view="files" data-tip="Archivos: qué leyó, editó o creó Claude">📁</button><button class="btn icon" id="vUsage" data-view="usage" data-tip="Consumo: coste, tokens y límites">📊</button><button class="btn icon" id="vTree" data-view="history" data-tip="Historial: todo el chat, turno a turno">📜</button></span>
     <span class="menuwrap">
       <button class="btn" id="more" title="Más opciones">⋯</button>
       <div id="menu">
         <button class="mi vsonly" id="newChat" title="Abrir un chat nuevo de Claude Code">💬 Nuevo chat</button>
         <button class="mi" id="fit" title="Volver a encuadrar todo">🎯 Centrar</button>
-        <div class="mrow"><button class="mi" id="replay" disabled title="Repetir la última ejecución como video">▶ Repetir</button>
-          <select class="btn" id="speed" title="Velocidad de repetición">
-            <option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option>
-          </select></div>
         <button class="mi" id="save" disabled title="Guardar la ejecución (.jsonl)">💾 Guardar</button>
         <button class="mi" id="open" title="Abrir una ejecución guardada">📂 Abrir</button>
         <hr class="odooonly">
@@ -255,10 +330,26 @@
   </div>
 </div>
 
-<div id="ask" title="Clic para ver tu mensaje completo"><span class="who">🧑 Tú</span><div class="q"></div></div>
+<div id="ask" title="Clic para ver tu mensaje completo"><span class="who">👤 Tú</span><div class="q"></div></div>
 <div id="chat"><div class="head"><b>💬 Conversación</b><small id="chatInfo"></small><button class="btn" id="chatClose">✕</button></div>
   <div id="chatlog"><div class="empty">Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo y pulsa enviar: la respuesta completa aparecerá aquí.</div></div></div>
 <div id="toasts"></div>
+<div id="officeBar"><select class="btn" id="officeStyle" data-tip="Estilo de la oficina">
+  <option value="night">🌙 Oscura</option><option value="color">🎨 Colorida</option><option value="white">🤍 Blanca</option>
+  <option value="tower">🏙️ Edificio</option><option value="home">🏡 Casa</option><option value="cyber">🕹️ Cibercafé</option>
+</select></div>
+<div id="tlhead">
+  <div class="tlrow"><b>⏱ Línea de tiempo</b><span class="grow"></span><button type="button" class="ib" id="tlClose" data-tip="Ocultar la línea de tiempo">✕</button></div>
+  <div class="tlrow">
+    <button type="button" class="ib" id="tlPrev" data-tip="Turno anterior">◀</button><span id="tlTurn"></span><button type="button" class="ib" id="tlNext" data-tip="Turno siguiente">▶</button>
+    <span class="grow"></span>
+    <button type="button" class="btn" id="replay" disabled data-tip="Repetir este turno como video">▶ Repetir</button>
+    <select class="btn" id="speed" data-tip="Velocidad de la repetición">
+      <option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option>
+    </select>
+    <button type="button" class="btn live" id="tlLive" data-tip="Volver a lo que está pasando ahora">● En vivo</button>
+  </div>
+</div>
 <div id="panel"><button class="btn x" id="close">✕</button><div id="pbody"></div></div>
 
 <div id="drop">📎 Suelta aquí para adjuntar<small>Desde el explorador de VS Code, mantén Shift al soltar</small></div>
@@ -288,6 +379,9 @@ const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 // ======================================================================
 let S;                 // estado del grafo
 let rec = null;        // grabación de la ejecución actual {prompt, events:[{t, ev}]}
+let turns = [];        // todos los turnos del chat (cada uno es una grabación como rec); el último es el actual
+let shownRec = null;   // turno que muestra la escena ahora
+let browsing = false;  // mirando un turno anterior: lo que llega en vivo espera en pending
 let es = null;         // EventSource en vivo
 let replayTimer = null;
 const VS = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;  // dentro de VS Code
@@ -322,7 +416,6 @@ function resetState(prompt, t0) {
   S.nodes.get('root').born -= 1000;  // sin animación de aparición
   follow = true;
   closePanel();
-  treeReset(prompt);
   $('#hint').style.display = 'none';
   renderStats();
 }
@@ -413,7 +506,6 @@ function handle(ev) {
   if (ev.type === 'viewer_log' || ev.type === 'viewer_error') say(S.nodes.get('root'), ev.text || ev.error);
   if (ev.type === 'viewer_done') { S.running = false; if (!S.tEnd) S.tEnd = evNow; }
 
-  treeHandle(ev);
   renderStats();
 }
 
@@ -523,12 +615,21 @@ function fit(str, maxW) {
 // ---------- Distribución: el principal al centro, los subagentes en estaciones alrededor ----------
 function layout(k) {
   const root = S.nodes.get('root'); root.tx = 0; root.ty = 0;
-  placeKids(root, 0, 0);
+  if (view === 'office') officeLayout(); else placeKids(root, 0, 0);
   for (const id of S.order) {
     const a = S.nodes.get(id);
     if (a.x == null) { a.x = a.tx; a.y = a.ty; }
     a.x += (a.tx - a.x) * k; a.y += (a.ty - a.y) * k;
   }
+}
+// Oficina: Claude en la mesa principal arriba; cada subagente en su escritorio, en filas debajo
+function officeLayout() {
+  const others = S.order.filter(id => id !== 'root').map(id => S.nodes.get(id)), n = others.length;
+  const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(n * 1.6))));
+  others.forEach((a, i) => {
+    const r = Math.floor(i / cols), c = i % cols, inRow = Math.min(cols, n - r * cols);
+    a.tx = (c - (inRow - 1) / 2) * 340; a.ty = 390 + r * 340;
+  });
 }
 function placeKids(a, dir, depth) {
   const kids = a.children.map(id => S.nodes.get(id)), n = kids.length;
@@ -548,7 +649,7 @@ function placeKids(a, dir, depth) {
 
 // ---------- Cámara ----------
 const cam = { x: 0, y: 0, s: 1 };
-let follow = true, W = 0, H = 0, dpr = 1, tl = null;
+let follow = true, W = 0, H = 0, dpr = 1, tl = null, view = 'scene';
 const toWorld = (sx, sy) => [(sx - W / 2) / cam.s + cam.x, (sy - H / 2) / cam.s + cam.y];
 
 function autoFit(k) {
@@ -557,10 +658,10 @@ function autoFit(k) {
   for (const id of S.order) {
     const a = S.nodes.get(id), s = a.scale;
     x0 = Math.min(x0, a.tx - 200 * s); x1 = Math.max(x1, a.tx + 340 * s);
-    y0 = Math.min(y0, a.ty - (sign && sign.owner === a ? 215 : 175) * s);  // sitio para los carteles
+    y0 = Math.min(y0, a.ty - (view === 'office' && a.id === 'root' ? 250 : sign && sign.owner === a ? 215 : 175) * s);  // sitio para los carteles
     y1 = Math.max(y1, a.ty + ((a.id === 'root' && S.odooPill) ? 195 : 150) * s);
   }
-  const top = uiTop, bottom = (tl ? tl.h : 0) + barSpace + 10, panelW = (openNode && W > 900) ? 440 : 0;
+  const top = uiTop, bottom = barSpace + 10, panelW = ((openNode && W > 900) ? 440 : 0) + tlReserve();
   const s = Math.max(.25, Math.min(1.2, (W - panelW - chatW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
   const cx = (x0 + x1) / 2 + (panelW - chatW) / 2 / s, cy = (y0 + y1) / 2 - (top - bottom) / 2 / s;
   cam.s += (s - cam.s) * k; cam.x += (cx - cam.x) * k; cam.y += (cy - cam.y) * k;
@@ -578,6 +679,7 @@ const fmtK = v => v >= 1000 ? (v / 1000).toFixed(v >= 1e5 ? 0 : 1) + 'k' : Strin
 const fmtDur = ms => { const s = ms / 1000; return s < 60 ? s.toFixed(s < 10 ? 1 : 0) + 's' : Math.floor(s / 60) + 'm ' + Math.round(s % 60) + 's'; };
 
 function roundRect(g, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));  // escala casi 0 al aparecer: nunca un radio negativo
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
@@ -767,8 +869,10 @@ function drawRobot(g, a, now) {
 function drawFace(g, a, now, col, working, err, thinking, party, alarm) {
   // la mirada se mueve suave hacia su objetivo; si el mouse está cerca, lo mira
   let tx = 0, ty = 0;
-  const near = mouseW && Math.hypot(mouseW[0] - a.x, mouseW[1] - a.y) < 280;
+  const waitsMe = sign && sign.owner === a;  // con el cartel levantado te mira esté donde esté el mouse
+  const near = mouseW && (waitsMe || Math.hypot(mouseW[0] - a.x, mouseW[1] - a.y) < 280);
   if (alarm) { tx = Math.sin(now / 90) * 3; ty = 2; }
+  else if (waitsMe && near) { const dx = mouseW[0] - a.x, dy = mouseW[1] - (a.y - 30), d = Math.hypot(dx, dy) || 1; tx = dx / d * 4; ty = dy / d * 3; }
   else if (working && a.busy) { tx = 4; ty = -3; } else if (thinking) { tx = -3; ty = -4; }
   else if (near) { const dx = mouseW[0] - a.x, dy = mouseW[1] - (a.y - 30), d = Math.hypot(dx, dy) || 1; tx = dx / d * 4; ty = dy / d * 3; }
   else if (working) { tx = Math.sin(now / 1700 + a.phase) * 3; }
@@ -794,7 +898,7 @@ function drawFace(g, a, now, col, working, err, thinking, party, alarm) {
     g.shadowBlur = 0; g.fillStyle = '#ff8fb1'; g.globalAlpha = .45;                                                // mejillas
     for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 15, -24, 3.5, 2, 0, 0, TAU); g.fill(); }
   } else {
-    for (const ex of [-9, 9]) { roundRect(g, ex - 3.5 + a.lx, ey - 5, 7, blink ? 2 : 11, 3); g.fill(); }
+    for (const ex of [-9, 9]) { roundRect(g, ex - 3.5 + a.lx, ey - 5 + (waitsMe ? a.ly : 0), 7, blink ? 2 : 11, 3); g.fill(); }
     if (thinking) { g.beginPath(); g.arc(3, -21, 2.2, 0, TAU); g.stroke(); }                                         // boquita "o"
     else if (talking) talk();
     else { g.beginPath(); g.moveTo(-4 + a.lx * .5, -21); g.lineTo(4 + a.lx * .5, -21); g.stroke(); }
@@ -890,9 +994,9 @@ function wrap(g, text, maxW, maxLines) {
 
 // Zona visible en coordenadas del mundo (para que los globos nunca se salgan de la ventana)
 function viewBounds(margin = 10) {
-  const panelW = $('#panel').classList.contains('open') ? Math.min(432, W - 24) + 12 : 0;
+  const panelW = ($('#panel').classList.contains('open') ? Math.min(432, W - 24) + 12 : 0) + tlReserve();
   return { x0: cam.x + (margin + chatW - W / 2) / cam.s, x1: cam.x + (W - panelW - margin - W / 2) / cam.s,
-           y0: cam.y + (uiTop - H / 2) / cam.s, y1: cam.y + (H - (tl ? tl.h : 0) - barSpace - margin - H / 2) / cam.s };
+           y0: cam.y + (uiTop - H / 2) / cam.s, y1: cam.y + (H - barSpace - margin - H / 2) / cam.s };
 }
 
 // Globo de diálogo que sale de la boca: a la izquierda si cabe, si no a la derecha; si no cabe en ningún lado, se estrecha
@@ -1072,29 +1176,37 @@ function drawFx(g, now) {
 }
 
 // ---------- Línea de tiempo tipo editor de video ----------
+// ---------- Línea de tiempo: panel a la derecha que se muestra/oculta con ⏱ ----------
+const tlShown = () => document.body.classList.contains('tl') && !document.body.classList.contains('tree') && !!S;
+const tlWidth = () => Math.max(280, Math.min(440, W * .42));
+const tlReserve = () => tlShown() && W > 700 ? tlWidth() + 16 : 0;
 function drawTimeline(g, now) {
-  const rowsAll = S.order, maxRows = 7;
+  if (!tlShown()) { tl = null; return; }
+  const head = $('#tlhead').getBoundingClientRect(), bx = head.left, bw = head.width, by = head.top;
+  const room = Math.max(60, H - barSpace - 10 - head.bottom);
+  const rowsAll = S.order, maxRows = Math.max(1, Math.floor((room - 40) / 22));
   const ids = rowsAll.length <= maxRows ? rowsAll : [rowsAll[0]].concat(rowsAll.slice(-(maxRows - 1)));
-  const h = 34 + ids.length * 20, y0 = H - barSpace - h;
-  tl = { h };
+  const y0 = head.bottom, h = 30 + ids.length * 22 + 8;
+  tl = { x: bx, y: by, w: bw, h: head.height + h };
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = 'rgba(8,12,24,.94)'; g.fillRect(0, y0, W, h);
-  g.fillStyle = '#233050'; g.fillRect(0, y0, W, 1);
+  roundRect(g, bx, by, bw, head.height + h, 12); g.fillStyle = 'rgba(14,20,38,.95)'; g.fill();
+  g.strokeStyle = '#233050'; g.lineWidth = 1; g.stroke();
+  g.fillStyle = '#233050'; g.fillRect(bx + 10, y0, bw - 20, 1);
   const t0 = S.t0, tNow = clock(), t1 = Math.max(S.tEnd && !replayTimer ? S.tEnd : tNow, t0 + 10000);
-  const X0 = 130, X1 = W - 18, tx = t => X0 + Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) * (X1 - X0);
+  const X0 = bx + Math.min(118, bw * .34), X1 = bx + bw - 14, tx = t => X0 + Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) * (X1 - X0);
   // marcas de tiempo
   g.font = `10px ${SANS}`; g.fillStyle = COL.muted; g.textBaseline = 'middle';
-  for (let i = 0; i <= 4; i++) {
-    const x = X0 + i * (X1 - X0) / 4;
-    g.textAlign = i === 0 ? 'left' : i === 4 ? 'right' : 'center';
-    g.fillText(fmtDur((t1 - t0) * i / 4), x, y0 + 12);
-    g.fillStyle = '#1a2440'; g.fillRect(x, y0 + 20, 1, h - 24); g.fillStyle = COL.muted;
+  for (let i = 0; i <= 2; i++) {
+    const x = X0 + i * (X1 - X0) / 2;
+    g.textAlign = i === 0 ? 'left' : i === 2 ? 'right' : 'center';
+    g.fillText(fmtDur((t1 - t0) * i / 2), x, y0 + 14);
+    g.fillStyle = '#1a2440'; g.fillRect(x, y0 + 22, 1, h - 26); g.fillStyle = COL.muted;
   }
   ids.forEach((id, r) => {
-    const a = S.nodes.get(id), y = y0 + 26 + r * 20;
-    g.fillStyle = a.color; g.beginPath(); g.arc(16, y + 6, 4, 0, TAU); g.fill();
+    const a = S.nodes.get(id), y = y0 + 30 + r * 22;
+    g.fillStyle = a.color; g.beginPath(); g.arc(bx + 14, y + 6, 4, 0, TAU); g.fill();
     g.font = `11px ${SANS}`; g.textAlign = 'left'; g.fillStyle = COL.text;
-    g.fillText(fit(a.label + (a.summary && a.id !== 'root' ? ' · ' + a.summary : ''), X0 - 36), 26, y + 7);
+    g.fillText(fit(a.label + (a.summary && a.id !== 'root' ? ' · ' + a.summary : ''), X0 - bx - 30), bx + 24, y + 7);
     // vida del agente
     const la = tx(a.start), lb = tx(a.end || tNow);
     g.fillStyle = a.color + '26'; roundRect(g, la, y, Math.max(3, lb - la), 12, 6); g.fill();
@@ -1113,14 +1225,14 @@ function drawTimeline(g, now) {
       const c = S.nodes.get(cid), x = tx(c.start);
       g.fillStyle = c.color; g.beginPath(); g.moveTo(x, y - 2); g.lineTo(x + 5, y + 6); g.lineTo(x, y + 14); g.lineTo(x - 5, y + 6); g.fill();
     }
-    hits.push({ space: 's', node: a, x: 0, y: y - 3, w: X0 - 10, h: 18 });
+    hits.push({ space: 's', node: a, x: bx, y: y - 3, w: X0 - bx - 6, h: 18 });
   });
   // cabezal de reproducción
   if (S.running || replayTimer) {
     const x = tx(tNow);
     g.save(); g.shadowColor = '#fff'; g.shadowBlur = 8; g.fillStyle = '#ffffff';
-    g.fillRect(x - 1, y0 + 20, 2, h - 22);
-    g.beginPath(); g.moveTo(x - 5, y0 + 18); g.lineTo(x + 5, y0 + 18); g.lineTo(x, y0 + 24); g.fill(); g.restore();
+    g.fillRect(x - 1, y0 + 22, 2, h - 26);
+    g.beginPath(); g.moveTo(x - 5, y0 + 20); g.lineTo(x + 5, y0 + 20); g.lineTo(x, y0 + 26); g.fill(); g.restore();
   }
 }
 
@@ -1132,9 +1244,11 @@ function draw(now) {
   g.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (W / 2 - cam.x * cam.s), dpr * (H / 2 - cam.y * cam.s));
   const agents = S.order.map(id => S.nodes.get(id));
   sign = signState();
-  for (const a of agents) if (a.parent) drawCable(g, a, now);
+  if (view === 'office') drawOfficeFloor(g, agents);
+  else for (const a of agents) if (a.parent) drawCable(g, a, now);
   for (const a of agents) drawLabels(g, a, now);
   for (const a of agents) drawRobot(g, a, now);
+  if (view === 'office') for (const a of agents) drawDesk(g, a, now);
   for (const a of agents) drawCards(g, a, now);
   drawSigns(g, now);
   drawFx(g, now);
@@ -1142,6 +1256,150 @@ function draw(now) {
   for (const a of agents) drawBubble(g, a, now);
   drawTimeline(g, now);
   drawTooltip(g);
+}
+
+// ---------- Oficina ----------
+// Estilos de oficina: cada uno define suelo, pared, ventanas, muebles y adornos (todo dibujado, sin imágenes)
+const OFFICES = {
+  night: { label: '🌙 Oscura', floor: ['#141c33', '#10172b'], pattern: 'tiles', grid: 'rgba(70,92,150,.22)', wall: ['#0b1226', '#17213f'],
+           windows: 'night', frame: '#3a4d7a', desk: ['#5a4330', '#46331f', '#2c2016'], monitor: '#0a0f1d', stand: '#26304d', glow: 'rgba(255,196,120,.07)',
+           rug: 'rgba(6,10,22,.7)', decor: ['🪴', '🗄️', '💡', '🪴'] },
+  color: { label: '🎨 Colorida', floor: ['#ffd9a8', '#ffc98a'], pattern: 'checker', wall: ['#6fd6c8', '#9b87f5'],
+           windows: 'day', posters: ['#ff6b9a', '#ffd166', '#06d6a0', '#4cc9f0'], frame: '#ffffff', desk: ['#ff8a65', '#f4511e', '#5e35b1'], monitor: '#1b1446', stand: '#5e35b1',
+           rug: 'rgba(46,26,84,.8)', decor: ['🪴', '🎈', '🛋️', '🌵'] },
+  white: { label: '🤍 Blanca', floor: ['#eef1f6', '#e5e9f0'], pattern: 'tiles', grid: 'rgba(150,162,185,.35)', wall: ['#ffffff', '#eef1f6'],
+           windows: 'bright', frame: '#cfd6e2', desk: ['#ffffff', '#eceff4', '#d9dfe8'], deskLine: '#b7c1d0', monitor: '#1d2433', stand: '#aab4c4',
+           rug: 'rgba(28,36,56,.78)', decor: ['🪴', '🌿', '📚', '🪴'] },
+  tower: { label: '🏙️ Edificio', floor: ['#3a4256', '#343b4e'], pattern: 'carpet', wall: ['#1a2132', '#1a2132'],
+           windows: 'skyline', frame: '#8b97ad', desk: ['#b8c9da', '#93a8bd', 'rgba(130,160,190,.32)'], deskLine: '#c9d6e4', monitor: '#0d1220', stand: '#8b97ad',
+           rug: 'rgba(10,14,26,.72)', decor: ['🪴', '🖨️', '🗂️', '🪴'] },
+  home:  { label: '🏡 Casa', floor: ['#8d5c36', '#7c4f2d'], pattern: 'planks', wall: ['#efe0c2', '#ddc79f'],
+           windows: 'home', frame: '#8a6a44', desk: ['#a8743f', '#8a5d30', '#5d3b1c'], monitor: '#151515', stand: '#5d3b1c', glow: 'rgba(255,190,110,.08)',
+           rug: 'rgba(52,30,14,.8)', decor: ['🛋️', '🐈', '📚', '🪴', '🧸'] },
+  cyber: { label: '🕹️ Cibercafé', floor: ['#08060f', '#08060f'], pattern: 'neon', grid: 'rgba(255,43,214,.38)', wall: ['#08041a', '#160a33'],
+           windows: 'neon', frame: '#ff2bd6', desk: ['#20203a', '#15152a', '#0c0c1a'], deskLine: '#00e5ff', monitor: '#03020a', stand: '#ff2bd6', glow: 'rgba(0,229,255,.07)',
+           rug: 'rgba(12,6,28,.82)', decor: ['🎧', '🥤', '🕹️', '🍕'] },
+};
+let officeStyle = 'night';
+const OS = () => OFFICES[officeStyle] || OFFICES.night;
+const WALL = 130;
+function officeBounds(agents) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const a of agents) { x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); y0 = Math.min(y0, a.y); y1 = Math.max(y1, a.y); }
+  return { x0: x0 - 280, x1: x1 + 280, y0: y0 - 300, y1: y1 + 230 };
+}
+function drawOfficeFloor(g, agents) {
+  agents = agents.filter(a => Number.isFinite(a.x) && Number.isFinite(a.y));  // los recién llegados aún no tienen sitio
+  if (!agents.length) return;
+  const T = OS(), { x0, x1, y0, y1 } = officeBounds(agents), fy = y0 + WALL, now = performance.now();
+  g.save();
+  roundRect(g, x0, y0, x1 - x0, y1 - y0, 26); g.fillStyle = T.floor[0]; g.fill(); g.save(); g.clip();
+  // ---- suelo
+  if (T.pattern === 'tiles' || T.pattern === 'neon') {
+    g.strokeStyle = T.grid; g.lineWidth = T.pattern === 'neon' ? 1.4 : 1;
+    if (T.pattern === 'neon') { g.shadowColor = '#ff2bd6'; g.shadowBlur = 8; }
+    for (let x = Math.floor(x0 / 70) * 70; x < x1; x += 70) { g.beginPath(); g.moveTo(x, fy); g.lineTo(x, y1); g.stroke(); }
+    for (let y = fy; y < y1; y += 70) { g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
+    g.shadowBlur = 0;
+  } else if (T.pattern === 'checker') {
+    for (let y = fy, r = 0; y < y1; y += 70, r++) for (let x = Math.floor(x0 / 70) * 70, c = 0; x < x1; x += 70, c++)
+      if ((r + c) % 2) { g.fillStyle = T.floor[1]; g.fillRect(x, y, 70, 70); }
+  } else if (T.pattern === 'planks') {
+    for (let y = fy, r = 0; y < y1; y += 26, r++) {
+      g.fillStyle = r % 2 ? T.floor[1] : T.floor[0]; g.fillRect(x0, y, x1 - x0, 26);
+      g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
+      for (let x = x0 + (r % 3) * 70; x < x1; x += 210) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 26); g.stroke(); }
+    }
+  } else if (T.pattern === 'carpet') {
+    g.strokeStyle = T.floor[1]; g.lineWidth = 3;
+    for (let x = x0 - (y1 - fy); x < x1; x += 14) { g.beginPath(); g.moveTo(x, y1); g.lineTo(x + (y1 - fy), fy); g.stroke(); }
+  }
+  // luz cálida bajo cada escritorio
+  if (T.glow) for (const a of agents) { const r = g.createRadialGradient(a.x, a.y + 30, 10, a.x, a.y + 30, 190); r.addColorStop(0, T.glow); r.addColorStop(1, 'transparent'); g.fillStyle = r; g.fillRect(a.x - 200, a.y - 170, 400, 400); }
+  // ---- pared
+  const wg = g.createLinearGradient(0, y0, 0, fy); wg.addColorStop(0, T.wall[0]); wg.addColorStop(1, T.wall[1]);
+  g.fillStyle = wg; g.fillRect(x0, y0, x1 - x0, WALL);
+  drawWallDecor(g, T, x0, x1, y0, now);
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0, fy - 6, x1 - x0, 6);  // zócalo
+  // ---- adornos en los bordes del suelo
+  g.fillStyle = '#000';  // los emoji toman la transparencia del relleno anterior
+  T.decor.forEach((d, i) => {
+    const right = i % 2 === 1, row = Math.floor(i / 2);
+    emoji(g, d, right ? x1 - 48 : x0 + 48, fy + 70 + row * 150, 40);
+  });
+  g.restore();
+  // alfombras bajo los nombres: el texto se lee en cualquier estilo
+  for (const a of agents) { const sc = scl(a); roundRect(g, a.x - 125 * sc, a.y + 60 * sc, 250 * sc, 92 * sc, 14 * sc); g.fillStyle = T.rug; g.fill(); }
+  g.restore();
+}
+function drawWallDecor(g, T, x0, x1, y0, now) {
+  const win = (x, w, h, top, bot) => {
+    const sg = g.createLinearGradient(0, y0 + 18, 0, y0 + 18 + h); sg.addColorStop(0, top); sg.addColorStop(1, bot);
+    roundRect(g, x, y0 + 18, w, h, 6); g.fillStyle = sg; g.fill(); g.lineWidth = 3; g.strokeStyle = T.frame; g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.moveTo(x + w / 2, y0 + 18); g.lineTo(x + w / 2, y0 + 18 + h); g.moveTo(x, y0 + 18 + h / 2); g.lineTo(x + w, y0 + 18 + h / 2); g.stroke();
+  };
+  if (T.windows === 'night') {
+    for (let x = x0 + 70, i = 0; x + 120 < x1; x += 220, i++) {
+      win(x, 120, 84, '#08142e', '#1c3566');
+      g.fillStyle = '#fff'; for (let k = 0; k < 6; k++) { const sx = x + 10 + ((k * 37 + i * 13) % 100), sy = y0 + 26 + ((k * 23 + i * 7) % 60); g.globalAlpha = .5 + .5 * Math.sin(now / 600 + k + i); g.fillRect(sx, sy, 2, 2); }
+      g.globalAlpha = 1; if (i === 1) emoji(g, '🌙', x + 92, y0 + 38, 18);
+    }
+  } else if (T.windows === 'day' || T.windows === 'bright') {
+    const step = T.windows === 'bright' ? 200 : 260;
+    for (let x = x0 + 60, i = 0; x + 130 < x1; x += step, i++) {
+      win(x, 130, 84, T.windows === 'bright' ? '#d9efff' : '#8fd8ff', T.windows === 'bright' ? '#f7fbff' : '#fff1c9');
+      if (T.posters && x + 210 < x1) { roundRect(g, x + 160, y0 + 30, 60, 76, 4); g.fillStyle = T.posters[i % T.posters.length]; g.fill(); emoji(g, ['🚀', '⭐', '🎵', '🌈'][i % 4], x + 190, y0 + 68, 24); }
+    }
+  } else if (T.windows === 'skyline') {
+    const sg = g.createLinearGradient(0, y0, 0, y0 + WALL); sg.addColorStop(0, '#5b3f8c'); sg.addColorStop(.6, '#ff8a5c'); sg.addColorStop(1, '#ffc27a');
+    g.fillStyle = sg; g.fillRect(x0, y0 + 10, x1 - x0, WALL - 16);
+    for (let x = x0, i = 0; x < x1; i++) {           // edificios con ventanas encendidas
+      const w = 40 + (i * 29) % 50, h = 40 + (i * 47) % 70;
+      g.fillStyle = '#2a2140'; g.fillRect(x, y0 + WALL - 6 - h, w, h);
+      g.fillStyle = 'rgba(255,214,120,.75)';
+      for (let wy = y0 + WALL - h; wy < y0 + WALL - 14; wy += 12) for (let wx = x + 6; wx < x + w - 6; wx += 10) if ((wx * 7 + wy * 3 + i) % 5 < 2) g.fillRect(wx, wy, 4, 5);
+      x += w + 6;
+    }
+    g.strokeStyle = T.frame; g.lineWidth = 4; for (let x = x0; x < x1; x += 160) { g.beginPath(); g.moveTo(x, y0 + 10); g.lineTo(x, y0 + WALL - 6); g.stroke(); }
+    g.beginPath(); g.moveTo(x0, y0 + 10); g.lineTo(x1, y0 + 10); g.stroke();
+  } else if (T.windows === 'home') {
+    const mid = (x0 + x1) / 2;
+    win(mid - 70, 140, 86, '#a7d8ff', '#e9f6ff');
+    for (const [dx, e] of [[-260, '🖼️'], [220, '🕰️'], [-420, '🖼️'], [380, '🌻']]) if (mid + dx > x0 + 40 && mid + dx < x1 - 40) emoji(g, e, mid + dx, y0 + 62, 38);
+    g.fillStyle = '#8a6a44'; g.fillRect(mid + 120, y0 + 98, 120, 6); emoji(g, '📚', mid + 150, y0 + 86, 22); emoji(g, '🪴', mid + 210, y0 + 84, 22);
+  } else if (T.windows === 'neon') {
+    const mid = (x0 + x1) / 2, flick = Math.sin(now / 90) > -.95 ? 1 : .35;
+    g.save(); g.font = `900 40px ${SANS}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = '#ff2bd6'; g.shadowBlur = 24; g.fillStyle = `rgba(255,120,235,${flick})`; g.fillText('CIBER', mid - 70, y0 + 60);
+    g.shadowColor = '#00e5ff'; g.fillStyle = 'rgba(140,245,255,.95)'; g.fillText('CAFÉ', mid + 85, y0 + 60); g.restore();
+    for (let x = x0 + 40, i = 0; x + 70 < x1; x += 120, i++) {
+      if (Math.abs(x + 35 - mid) < 200) continue;
+      roundRect(g, x, y0 + 34, 70, 44, 4); g.fillStyle = '#05030c'; g.fill(); g.strokeStyle = i % 2 ? '#00e5ff' : '#ff2bd6'; g.lineWidth = 2; g.stroke();
+      g.fillStyle = (i % 2 ? 'rgba(0,229,255,' : 'rgba(255,43,214,') + (.25 + .2 * Math.sin(now / 300 + i)) + ')'; g.fillRect(x + 6, y0 + 40, 58, 32);
+    }
+  }
+}
+function drawDesk(g, a, now) {
+  const T = OS(), sc = scl(a), boss = a.id === 'root', w = boss ? 236 : 196, working = a.status === 'run';
+  const running = a.toolIds.map(id => S.nodes.get(id)).filter(t => t && t.status === 'run'), t = running[running.length - 1];
+  g.save(); g.translate(a.x, a.y); g.scale(sc, sc);
+  // monitor (detrás del tablero, a la derecha del robot)
+  const mx = w / 2 - 34;
+  g.fillStyle = T.stand; g.fillRect(mx - 3, 4, 6, 16);
+  roundRect(g, mx - 28, -30, 56, 36, 5); g.fillStyle = T.monitor; g.fill();
+  g.lineWidth = 2; g.strokeStyle = working ? a.color : T.stand;
+  if (working) { g.shadowColor = a.color; g.shadowBlur = 10 + 4 * Math.sin(now / 250); }
+  g.stroke(); g.shadowBlur = 0;
+  emoji(g, t ? t.icon : a.status === 'error' ? '⚠️' : working ? '⌨️' : a.status === 'done' ? '✅' : '💤', mx, -12, 16);
+  // tablero y frente
+  const top = g.createLinearGradient(0, 18, 0, 30); top.addColorStop(0, T.desk[0]); top.addColorStop(1, T.desk[1]);
+  roundRect(g, -w / 2, 18, w, 12, 4); g.fillStyle = top; g.fill();
+  if (T.deskLine) { g.strokeStyle = T.deskLine; g.lineWidth = 1.2; g.stroke(); }
+  roundRect(g, -w / 2 + 8, 30, w - 16, 28, 4); g.fillStyle = T.desk[2]; g.fill();
+  g.strokeStyle = T.deskLine || a.color + '66'; g.lineWidth = 1.5; g.stroke();
+  emoji(g, boss ? '☕' : '📄', -w / 2 + 24, 10, boss ? 15 : 13);
+  if (boss) emoji(g, officeStyle === 'cyber' ? '🥤' : '🪴', -w / 2 + 52, 8, 14);
+  g.restore();
 }
 
 // Módulos de Odoo que tocó Claude en este turno
@@ -1242,12 +1500,21 @@ function measureUi() {
   const bar = $('#bar'), br = bar.getBoundingClientRect();
   barSpace = getComputedStyle(bar).display !== 'none' && br.height ? Math.max(0, H - br.top) + 8 : 0;
   chatW = document.body.classList.contains('chat') && W > 700 ? Math.min(400, W - 24) + 16 : 0;
-  const ch = $('#chat'); ch.style.top = uiTop - 6 + 'px'; ch.style.bottom = ((tl && S) ? tl.h : 0) + barSpace + 8 + 'px';
-  $('#toasts').style.top = uiTop + 'px';
   const tb = $('#top').getBoundingClientRect().bottom, ask = $('#ask');
+  // con la conversación abierta, el chat sube justo debajo de los botones y tu mensaje se corre a la derecha
+  const ch = $('#chat'); ch.style.top = tb + 6 + 'px'; ch.style.bottom = barSpace + 8 + 'px';
   if (ask.style.top !== tb + 'px') ask.style.top = tb + 'px';
+  const askLeft = chatW ? chatW + (W - chatW) / 2 + 'px' : '';
+  if (ask.style.left !== askLeft) { ask.style.left = askLeft; ask.style.maxWidth = chatW ? `min(760px, ${W - chatW - 24}px)` : ''; }
   uiTop = ask.classList.contains('show') ? ask.getBoundingClientRect().bottom + 14 : tb + 8;
-  $('#toasts').style.right = ($('#panel').classList.contains('open') ? Math.min(432, W - 24) + 24 : 14) + 'px';  // al lado del panel de detalle
+  $('#toasts').style.top = uiTop + 'px';
+  const ob = $('#officeBar'); ob.style.top = uiTop + 'px'; ob.style.left = (chatW ? chatW + 4 : 16) + 'px';
+  const panelR = $('#panel').classList.contains('open') ? Math.min(432, W - 24) + 12 : 0;
+  $('#toasts').style.right = panelR + tlReserve() + 14 + 'px';  // al lado del panel de detalle y de la línea de tiempo
+  // cabecera de la línea de tiempo (las barras las dibuja el canvas debajo)
+  const head = $('#tlhead'), on = tlShown();
+  head.classList.toggle('on', on);
+  if (on) { const w = tlWidth(); head.style.width = w + 'px'; head.style.left = W - panelR - w - 12 + 'px'; head.style.top = uiTop + 'px'; }
 }
 function loop() {
   const now = performance.now(), dt = Math.min(250, now - lastFrame); lastFrame = now;
@@ -1426,45 +1693,66 @@ $('#close').onclick = closePanel;
 // ======================================================================
 // Vista árbol (la versión 0.1)
 // ======================================================================
-let T = {};
-function treeReset(prompt) {
-  T = { root: tnode('agent', 'principal', prompt) };
-  $('#tree').replaceChildren(T.root);
+// Historial: todo el chat, un bloque por turno (tu mensaje → herramientas y subagentes → respuesta).
+// Los turnos anteriores quedan plegados; clic en la cabecera para abrirlos.
+let T = {}, treeTurn = null;
+function treeClear() {
+  T = {}; treeTurn = null;
+  $('#tree').replaceChildren(el('div', 'empty', 'Aquí aparecerá cada turno del chat: lo que pediste, qué herramientas y subagentes usó Claude y cuánto tardó.'));
 }
-function tnode(kind, label, summary) {
+function treeNewTurn(prompt, ts) {
+  const box = $('#tree'), empty = box.querySelector('.empty'); if (empty) empty.remove();
+  if (treeTurn) treeTurn._children.classList.add('collapsed');
+  const n = box.querySelectorAll('.tnode.turn').length + 1;
+  const sec = tnode('agent turn', '#' + n, cleanPrompt(prompt) || '(sin mensaje)', ts);
+  sec.querySelector('.trow').prepend(el('span', 'ttime', ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''));
+  sec._tools = 0; sec._agents = 0;
+  box.append(sec); treeTurn = sec; T = { root: sec };
+  if (document.body.classList.contains('tree')) sec.scrollIntoView({ block: 'nearest' });
+}
+function treeMeta(ts) {
+  const s = treeTurn; if (!s) return;
+  const dur = ts && s._start ? fmtDur(ts - s._start) : '';
+  s._time.textContent = [s._tools ? `${s._tools} herr.` : '', s._agents ? `${s._agents} agentes` : '', dur].filter(Boolean).join(' · ');
+}
+function tnode(kind, label, summary, ts) {
   const n = el('div', 'tnode ' + kind), row = el('div', 'trow');
   row.append(el('span', 'dot'), el('span', 'badge', label), el('span', 'tsum', summary || ''));
   const time = el('span', 'ttime'); row.append(time);
   const detail = el('div', 'tdetail' + (kind === 'tool' ? ' collapsed' : '')), children = el('div', 'tchildren');
   row.onclick = () => { children.classList.toggle('collapsed'); if (kind === 'tool') detail.classList.toggle('collapsed'); };
   n.append(row, detail, children);
-  Object.assign(n, { _time: time, _detail: detail, _children: children, _start: performance.now() });
+  Object.assign(n, { _time: time, _detail: detail, _children: children, _start: ts || Date.now() });
   return n;
 }
 const tbox = pid => (pid && T[pid]) ? T[pid]._children : T.root._children;
-function tfinish(id, isError, content) {
-  const n = T[id]; if (!n) return;
+function tfinish(id, isError, content, ts) {
+  const n = T[id]; if (!n || n === treeTurn) return;
   n.classList.add(isError ? 'error' : 'done');
-  n._time.textContent = ((performance.now() - n._start) / 1000).toFixed(1) + 's';
+  n._time.textContent = fmtDur((ts || Date.now()) - n._start);
   if (content != null && !n.classList.contains('agent')) {
     const txt = Array.isArray(content) ? content.map(c => c.text || '').join('\n') : String(content);
     n._detail.append(el('pre', 'mono', txt.slice(0, 4000)));
   }
 }
 function treeHandle(ev) {
+  if (!treeTurn) return;
+  const ts = ev._ts || Date.now();
   const parent = ev.parent_tool_use_id || null;
   const content = (ev.message && Array.isArray(ev.message.content)) ? ev.message.content : [];
   if (ev.type === 'assistant') for (const b of content) {
     if (b.type === 'text' && b.text.trim()) tbox(parent).append(el('div', 'txt', b.text));
     if (b.type === 'tool_use') {
       const isAgent = b.name === 'Agent' || b.name === 'Task';
-      const n = tnode(isAgent ? 'agent' : 'tool', isAgent ? (b.input.subagent_type || 'agente') : b.name, summarize(b.input));
+      const n = tnode(isAgent ? 'agent' : 'tool', isAgent ? (b.input.subagent_type || 'agente') : b.name, summarize(b.input), ts);
+      isAgent ? treeTurn._agents++ : treeTurn._tools++;
       if (!isAgent) n._detail.append(el('pre', 'mono', JSON.stringify(b.input, null, 2)));
       T[b.id] = n; tbox(parent).append(n);
     }
   }
-  if (ev.type === 'user') for (const b of content) if (b.type === 'tool_result') tfinish(b.tool_use_id, b.is_error, b.content);
-  if (ev.type === 'result') { tfinish('root', ev.is_error); if (ev.result) T.root._children.append(el('div', 'txt final', ev.result)); }
+  if (ev.type === 'user') for (const b of content) if (b.type === 'tool_result') tfinish(b.tool_use_id, b.is_error, b.content, ts);
+  if (ev.type === 'result') { treeTurn.classList.add(ev.is_error ? 'error' : 'done'); if (ev.result) T.root._children.append(el('div', 'txt final', ev.result)); }
+  if (ev.type === 'assistant' || ev.type === 'user' || ev.type === 'result') { treeTurn.classList.add('done'); treeMeta(ts); }
   if (ev.type === 'viewer_log' || ev.type === 'viewer_error') tbox(null).append(el('div', 'log mono', ev.text || ev.error));
 }
 
@@ -1508,14 +1796,14 @@ $('#bar').onsubmit = e => {
   if (es || replayTimer) return stopAll();
   const prompt = $('#prompt').value.trim(); if (!prompt) return;
   resetState(prompt);
-  rec = { prompt, events: [] };
+  rec = { prompt, events: [] }; turns.push(rec); shownRec = rec; browsing = false; treeNewTurn(prompt, Date.now());
   const t0 = performance.now();
   setRunning(true);
   es = new EventSource('/run?prompt=' + encodeURIComponent(prompt));
   es.onmessage = m => {
     const ev = JSON.parse(m.data);
     rec.events.push({ t: performance.now() - t0, ev });
-    handle(ev);
+    handle(ev); treeHandle(ev);
     if (ev.type === 'viewer_done') stopAll();
   };
   es.onerror = () => stopAll();  // evita que EventSource se reconecte y relance el prompt
@@ -1524,24 +1812,58 @@ $('#bar').onsubmit = e => {
 $('#prompt').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
   e.preventDefault();
-  if (VS) { if (!asking) askClaude('here'); }
+  if (VS) askClaude('here');
   else if (!es && !replayTimer) $('#bar').requestSubmit();
 });
 function growPrompt() { const p = $('#prompt'); p.style.height = 'auto'; p.style.height = Math.min(160, p.scrollHeight) + 'px'; }
 $('#prompt').addEventListener('input', growPrompt);
 
-function replay() {
-  if (!rec || !rec.events.length) return;
-  stopAll(); resetState(rec.prompt, rec.events[0].ev._ts); setRunning(true);
+// Repite un turno como video (por defecto el que muestra la escena)
+function replay(r) {
+  r = r && r.events ? r : shownRec || rec;
+  if (!r || !r.events.length) return;
+  stopAll(); resetState(r.prompt, r.events[0].ev._ts); setRunning(true);
+  shownRec = r; browsing = !!rec && r !== rec && turns.includes(r); updateTurnNav();
   const speed = +$('#speed').value; let i = 0;
   const step = () => {
-    const cur = rec.events[i]; handle(cur.ev); S.vclock = { ts: evNow, at: performance.now(), speed }; i++;
-    if (i >= rec.events.length) { replayTimer = null; S.running = false; setRunning(false); flushPending(); return; }
-    replayTimer = setTimeout(step, Math.min(4000, (rec.events[i].t - cur.t) / speed));
+    const cur = r.events[i]; handle(cur.ev); S.vclock = { ts: evNow, at: performance.now(), speed }; i++;
+    if (i >= r.events.length) { replayTimer = null; S.running = false; setRunning(false); if (!browsing) flushPending(); updateTurnNav(); return; }
+    replayTimer = setTimeout(step, Math.min(4000, (r.events[i].t - cur.t) / speed));
   };
   replayTimer = setTimeout(step, 400);
 }
-$('#replay').onclick = replay;
+$('#replay').onclick = () => replay();
+// Muestra un turno al instante (sin animar)
+function showTurn(r) {
+  if (!r) return;
+  stopAll(); resetState(r.prompt, r.t0 != null ? r.t0 : (r.events[0] && r.events[0].ev._ts));
+  for (const e of r.events) handle(e.ev);
+  if (S) S.running = false;
+  shownRec = r; browsing = r !== rec;
+  if (!browsing) flushPending();
+  updateTurnNav();
+}
+function goLive() { if (rec) showTurn(rec); }
+function updateTurnNav() {
+  const i = turns.indexOf(shownRec), n = turns.length;
+  $('#tlTurn').textContent = n ? `Turno ${i + 1} de ${n}` : '';
+  $('#tlTurn').title = shownRec ? cleanPrompt(shownRec.prompt) : '';
+  $('#tlPrev').disabled = i <= 0; $('#tlNext').disabled = i < 0 || i >= n - 1;
+  $('#tlPrev').style.display = $('#tlNext').style.display = n > 1 ? '' : 'none';
+  const live = $('#tlLive'); live.classList.toggle('show', browsing);
+  live.textContent = pending.length ? `● En vivo (${pending.length})` : '● En vivo';
+}
+$('#tlPrev').onclick = () => { const i = turns.indexOf(shownRec); if (i > 0) showTurn(turns[i - 1]); };
+$('#tlNext').onclick = () => { const i = turns.indexOf(shownRec); if (i >= 0 && i < turns.length - 1) showTurn(turns[i + 1]); };
+$('#tlLive').onclick = goLive;
+function toggleTimeline(on) {
+  const v = on == null ? !document.body.classList.contains('tl') : on;
+  document.body.classList.toggle('tl', v); $('#tlBtn').classList.toggle('on', v);
+  if (VS) VS.setState(Object.assign(VS.getState() || {}, { tl: v }));
+  updateTurnNav();
+}
+$('#tlBtn').onclick = () => toggleTimeline();
+$('#tlClose').onclick = () => toggleTimeline(false);
 
 $('#save').onclick = () => {
   const lines = [JSON.stringify({ type: 'viewer_meta', prompt: rec.prompt })]
@@ -1567,8 +1889,9 @@ function loadText(text, name) {
     } catch (_) { /* línea no JSON */ }
   });
   if (!events.length) return;
-  rec = { prompt, events, t0: events[0].t };
-  replay();
+  rec = { prompt, events, t0: events[0].t }; turns = [rec];
+  treeClear(); treeNewTurn(prompt, events[0].ev._ts); events.forEach(e => treeHandle(e.ev));
+  replay(rec);
 }
 
 // ======================================================================
@@ -1579,7 +1902,7 @@ const chatSeen = new Set();
 function mdLite(text) {
   const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return text.split(/```/).map((part, i) => {
-    if (i % 2) return '<pre class="mono">' + esc(part.replace(/^[\w-]*\n/, '')) + '</pre>';
+    if (i % 2) return '<div class="code"><button type="button" class="cbtn ccode" data-tip="Copiar este código">' + ICON_COPY + '</button><pre class="mono">' + esc(part.replace(/^[\w-]*\n/, '').replace(/\n$/, '')) + '</pre></div>';
     return esc(part).split(/\n{2,}/).map(par => {
       let h = par.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/^#{1,4} (.+)$/gm, '<b>$1</b>');
       if (/^\s*[-*] /m.test(h)) h = '<ul>' + h.split('\n').map(l => /^\s*[-*] /.test(l) ? '<li>' + l.replace(/^\s*[-*] /, '') + '</li>' : l).join('') + '</ul>';
@@ -1587,6 +1910,18 @@ function mdLite(text) {
     }).join('');
   }).join('');
 }
+const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+function copyText(text, btn) {
+  if (VS) VS.postMessage({ cmd: 'copy', text });
+  else if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+  if (btn) { btn.innerHTML = ICON_OK; btn.classList.add('ok'); setTimeout(() => { btn.innerHTML = ICON_COPY; btn.classList.remove('ok'); }, 1400); }
+}
+$('#chatlog').addEventListener('click', e => {
+  const b = e.target.closest('.cbtn'); if (!b) return;
+  if (b.classList.contains('ccode')) copyText(b.parentElement.querySelector('pre').textContent, b);
+  else { const m = b.closest('.msg'); if (m) copyText(m._raw || '', b); }
+});
 const ATT_MARK = '\n\nArchivos adjuntos (léelos antes de responder):';
 // files: adjuntos enviados desde el visor [{name, preview}]; images: nº de imágenes que trae el transcript
 function chatAdd(role, text, ts, files, images) {
@@ -1602,9 +1937,10 @@ function chatAdd(role, text, ts, files, images) {
   const log = $('#chatlog'), empty = log.querySelector('.empty'); if (empty) empty.remove();
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   const m = el('div', 'msg ' + role);
-  m.append(el('div', 'who', role === 'user' ? '🧑 Tú' : '🤖 Claude'));
+  m.append(el('div', 'who', role === 'user' ? '👤 Tú' : '🤖 Claude'));
   const body = el('div'); if (role === 'user') body.textContent = text; else body.innerHTML = mdLite(text);
-  m.append(body);
+  m.append(body); m._raw = text;
+  if (role === 'claude') { const c = el('button', 'cbtn mcopy'); c.type = 'button'; c.innerHTML = ICON_COPY; c.dataset.tip = 'Copiar toda la respuesta'; m.append(c); }
   if ((files && files.length) || paths.length || images) {
     const box = el('div', 'atts');
     for (const f of files || []) {
@@ -1643,15 +1979,17 @@ function toggleChat(open) {
 }
 
 function ingest(ev) {
-  if (replayTimer) { pending.push(ev); return; }
+  if (replayTimer || browsing) { pending.push(ev); if (browsing) updateTurnNav(); return; }
   if (VS) chatFromEvent(ev);
   const ts = ev._ts || Date.now();
   if (ev.type === 'viewer_prompt' || !S) {
     resetState(ev.prompt || 'sesión', ts);
     rec = { prompt: ev.prompt || 'sesión', events: [], t0: ts };
+    turns.push(rec); if (turns.length > 300) turns.shift();
+    shownRec = rec; treeNewTurn(rec.prompt, ts); updateTurnNav();
   }
   rec.events.push({ t: ts - rec.t0, ev });
-  handle(ev);
+  handle(ev); treeHandle(ev); refreshViews();
   $('#replay').disabled = $('#save').disabled = false;
 }
 function flushPending() { const p = pending; pending = []; p.forEach(ingest); }
@@ -1677,9 +2015,9 @@ function onOdooCheck(m) {
 
 // El robot "Odoo" representa las ejecuciones de odoo-bin (actualizar / instalar / tests)
 let odooRunner = null;
-const RUN_LABEL = { update: '🔄 actualizando', install: '📥 instalando', test: '🧪 tests de' };
+const RUN_LABEL = { update: '🔄 actualizando', install: '📥 instalando', test: '🧪 tests de', serve: '🚀 arrancando' };
 function onOdooRun(m) {
-  if (!S) { resetState('', Date.now()); S.last = 0; rec = { prompt: '', events: [], t0: Date.now() }; }
+  if (!S) { resetState('', Date.now()); S.last = 0; rec = { prompt: '', events: [], t0: Date.now() }; turns.push(rec); shownRec = rec; }
   evNow = Date.now();
   let a = S.nodes.get('odoo-runner');
   if (m.phase === 'start') {
@@ -1739,8 +2077,9 @@ if (VS) {
     const m = e.data;
     if (m.type === 'session') {
       if (replayTimer) stopAll();
-      const keep = openNode && /^(chats|dbs|approval)$/.test(openNode.kind) ? openNode : null;
-      S = null; rec = null; pending = []; showAsk(null); chatReset();
+      const keep = openNode && /^(chats|dbs|approval|server)$/.test(openNode.kind) ? openNode : null;
+      S = null; rec = null; pending = []; turns = []; shownRec = null; browsing = false; sessionCost = null; showAsk(null); chatReset(); treeClear(); updateTurnNav();
+      if (view === 'files') renderFiles(); if (view === 'usage') renderUsage();
       if (!keep) closePanel();
       sessPinned = !!m.pinned; viewingFile = m.file; setSessionLabel(m.title || 'Chats');
       VS.setState(Object.assign(VS.getState() || {}, { session: m.file, pinned: !!m.pinned }));
@@ -1753,12 +2092,12 @@ if (VS) {
     if (m.type === 'mode') $('#mode').value = m.mode;
     if (m.type === 'approval') onApproval(m.req);
     if (m.type === 'approvalDone') onApprovalDone(m.id);
-    if (m.type === 'autoApproved') toast('🚀', 'Auto: ' + m.text);
     if (m.type === 'openDbs') openDbs();
     if (m.type === 'dbs') { dbsData = m; renderDbs(); }
     if (m.type === 'batch') m.events.forEach(ingest);
     if (m.type === 'history') { m.items.forEach(it => chatAdd(it.role, it.text, it.ts, null, it.images)); }
     if (m.type === 'odooMode') document.body.classList.toggle('odoo', !!m.on);
+    if (m.type === 'odooServer') onServer(m);
     if (m.type === 'odooTouch') odooInfo.set(m.id, m);
     if (m.type === 'odooCheck') onOdooCheck(m);
     if (m.type === 'odooRun') onOdooRun(m);
@@ -1768,7 +2107,12 @@ if (VS) {
       const h = $('#hint'); h.replaceChildren(el('div', null, m.text)); h.style.display = '';
       if (m.actions) { const acts = el('div', 'acts'); m.actions.forEach(a => { const b = el('button', 'btn', a.label); b.onclick = () => VS.postMessage({ cmd: a.cmd }); acts.append(b); }); h.append(acts); }
     }
+    if (m.type === 'askTurn') {  // entre mensajes Claude no está escribiendo, aunque el proceso siga abierto
+      document.body.classList.toggle('idle', !m.busy);
+      if (!m.busy && !hasDraft()) refreshSendBtn();
+    }
     if (m.type === 'askState') {
+      document.body.classList.remove('idle');
       setAsking(!!m.running);
       if (m.running) { const log = $('#chatlog'); log.scrollTop = log.scrollHeight; }
       if (!m.running) {
@@ -1779,6 +2123,8 @@ if (VS) {
     }
     if (m.type === 'limits') showLimits(m.windows);
     if (m.type === 'sessionOwner') setOwner(m.owner);
+    if (m.type === 'sessionTitle' && m.title) setSessionLabel(m.title);
+    if (m.type === 'sessionCost') { sessionCost = m; if (view === 'usage') renderUsage(); }
     if (m.type === 'sessionBusy') {  // se abrió en Claude Code justo antes de enviar: deshacer y preguntar
       setAsking(false);
       const us = $('#chatlog').querySelectorAll('.msg.user'); if (us.length) us[us.length - 1].remove();
@@ -1791,20 +2137,222 @@ if (VS) {
 // ======================================================================
 // Vistas y arranque
 // ======================================================================
-$('#vGraph').onclick = () => { document.body.classList.remove('tree'); $('#vGraph').classList.add('on'); $('#vTree').classList.remove('on'); };
-$('#vTree').onclick = () => { document.body.classList.add('tree'); $('#vTree').classList.add('on'); $('#vGraph').classList.remove('on'); };
+// Vistas: 🤖 escena · 🏢 oficina (en el canvas) · 📁 archivos · 📊 consumo · 📜 historial (HTML)
+function setView(v) {
+  view = v;
+  const html = v === 'files' || v === 'usage' || v === 'history';
+  document.body.classList.toggle('tree', html);
+  document.body.classList.toggle('office', v === 'office');
+  for (const c of ['history', 'files', 'usage']) document.body.classList.toggle('v-' + c, v === c);
+  document.querySelectorAll('.seg [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  if (v === 'history' && treeTurn) treeTurn.scrollIntoView({ block: 'nearest' });
+  if (v === 'files') renderFiles();
+  if (v === 'usage') renderUsage();
+  if (!html) follow = true;
+  $('#vtip').style.display = 'none';
+  if (VS) VS.setState(Object.assign(VS.getState() || {}, { view: v }));
+}
+document.querySelectorAll('.seg [data-view]').forEach(b => { b.onclick = () => setView(b.dataset.view); });
+let viewTimer = null;
+function refreshViews() {  // las vistas HTML se rehacen como mucho cada 0,6 s mientras llegan eventos
+  if (viewTimer || (view !== 'files' && view !== 'usage')) return;
+  viewTimer = setTimeout(() => { viewTimer = null; if (view === 'files') renderFiles(); if (view === 'usage') renderUsage(); }, 600);
+}
+
+// ---------- 📁 Archivos ----------
+let filesScope = 'chat';
+const AGENT_TOOLS = new Set(['Agent', 'Task']);
+function agentNames(evs) {
+  const m = new Map();
+  for (const { ev } of evs) if (ev.type === 'assistant' && ev.message && Array.isArray(ev.message.content))
+    for (const b of ev.message.content) if (b.type === 'tool_use' && AGENT_TOOLS.has(b.name)) m.set(b.id, (b.input && b.input.subagent_type) || 'subagente');
+  return m;
+}
+function collectFiles(evs) {
+  const files = new Map(), names = agentNames(evs);
+  for (const { ev } of evs) {
+    if (ev.type !== 'assistant' || !ev.message || !Array.isArray(ev.message.content)) continue;
+    for (const b of ev.message.content) {
+      if (b.type !== 'tool_use' || !b.input) continue;
+      const f = b.input.file_path || b.input.notebook_path; if (!f || typeof f !== 'string') continue;
+      const kind = b.name === 'Read' ? 'read' : /^(Edit|MultiEdit|NotebookEdit)$/.test(b.name) ? 'edit' : b.name === 'Write' ? 'write' : null;
+      if (!kind) continue;
+      const r = files.get(f) || { path: f, read: 0, edit: 0, write: 0, agents: new Set(), last: 0 };
+      r[kind]++; r.last = Math.max(r.last, ev._ts || 0);
+      r.agents.add(ev.parent_tool_use_id ? names.get(ev.parent_tool_use_id) || 'subagente' : 'Claude');
+      files.set(f, r);
+    }
+  }
+  return files;
+}
+function renderFiles() {
+  const box = $('#files'), keepScroll = box.scrollTop;
+  const evs = filesScope === 'turn' ? ((shownRec || rec) ? (shownRec || rec).events : []) : turns.flatMap(r => r.events);
+  const files = [...collectFiles(evs).values()];
+  const live = new Set();
+  if (S) for (const n of S.nodes.values()) if (n.kind === 'tool' && n.status === 'run' && n.input && (n.input.file_path || n.input.notebook_path)) live.add(n.input.file_path || n.input.notebook_path);
+  const wrap = el('div', 'hwrap');
+  const head = el('h2', null, '📁 Archivos');
+  const seg = el('span', 'seg2');
+  for (const [k, label] of [['turn', 'Este turno'], ['chat', 'Todo el chat']]) {
+    const b = button(label, () => { filesScope = k; renderFiles(); }); if (filesScope === k) b.classList.add('on'); seg.append(b);
+  }
+  head.append(seg); wrap.append(head);
+  const tot = k => files.filter(f => f[k]).length;
+  wrap.append(el('div', 'sub', files.length ? `${files.length} archivos · ${tot('read')} leídos · ${tot('edit')} editados · ${tot('write')} creados o reescritos. Clic en un archivo para abrirlo.` : 'Claude todavía no ha leído ni editado archivos ' + (filesScope === 'turn' ? 'en este turno.' : 'en este chat.')));
+  if (files.length) {
+    const lg = el('div', 'legend');
+    lg.innerHTML = '<span>👁 leído</span><span>✏️ editado</span><span>➕ creado / reescrito</span><span><i style="width:8px;height:8px;border-radius:50%;background:#5fb4ff;display:inline-block"></i> Claude</span><span><i style="width:8px;height:8px;border-radius:50%;background:#b18cff;display:inline-block"></i> subagente</span>';
+    wrap.append(lg);
+    // árbol de carpetas, quitando el prefijo común
+    const parts = files.map(f => f.path.split('/').filter(Boolean));
+    let common = 0;
+    while (parts.every(p => p.length > common + 1 && p[common] === parts[0][common])) common++;
+    const root = { name: '', kids: new Map(), files: [] };
+    files.forEach((f, i) => {
+      let node = root; const ps = parts[i].slice(common);
+      for (const d of ps.slice(0, -1)) { if (!node.kids.has(d)) node.kids.set(d, { name: d, kids: new Map(), files: [] }); node = node.kids.get(d); }
+      node.files.push({ ...f, name: ps[ps.length - 1] });
+    });
+    const sum = n => { let r = 0, e = 0, w = 0; for (const f of n.files) { r += f.read; e += f.edit; w += f.write; } for (const k of n.kids.values()) { const s2 = sum(k); r += s2[0]; e += s2[1]; w += s2[2]; } return [r, e, w]; };
+    const counts = (r, e, w) => [r ? `👁 <b>${r}</b>` : '', e ? `✏️ <b>${e}</b>` : '', w ? `➕ <b>${w}</b>` : ''].filter(Boolean).join('  ');
+    const draw = (node, into) => {
+      // carpetas con una sola subcarpeta y sin archivos se juntan: a/b/c
+      for (let k of [...node.kids.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+        let name = k.name;
+        while (!k.files.length && k.kids.size === 1) { k = [...k.kids.values()][0]; name += '/' + k.name; }
+        const row = el('div', 'frow dir'), kids = el('div', 'fkids');
+        row.innerHTML = `<span>📂</span><span class="fname"></span><span class="fc">${counts(...sum(k))}</span>`;
+        row.querySelector('.fname').textContent = name;
+        row.onclick = () => kids.classList.toggle('collapsed');
+        into.append(row, kids); draw(k, kids);
+      }
+      for (const f of node.files.sort((a, b) => (b.edit + b.write) - (a.edit + a.write) || a.name.localeCompare(b.name))) {
+        const row = el('div', 'frow' + (live.has(f.path) ? ' live' : ''));
+        const ico = f.write ? '➕' : f.edit ? '✏️' : '👁';
+        row.innerHTML = `<span>${ico}</span><span class="fname"></span><span class="who"></span><span class="fc">${counts(f.read, f.edit, f.write)}</span>`;
+        row.querySelector('.fname').textContent = f.name;
+        const who = row.querySelector('.who');
+        for (const a of f.agents) { const i = el('i'); i.style.background = a === 'Claude' ? '#5fb4ff' : '#b18cff'; i.title = a; who.append(i); }
+        row.title = `${f.path}\n${[...f.agents].join(', ')}${f.last ? ' · ' + new Date(f.last).toLocaleTimeString() : ''}`;
+        row.onclick = () => VS && VS.postMessage({ cmd: 'openFile', path: f.path, line: 1 });
+        into.append(row);
+      }
+    };
+    const treeBox = el('div'); draw(root, treeBox); wrap.append(treeBox);
+  }
+  box.replaceChildren(wrap); box.scrollTop = keepScroll;
+}
+
+// ---------- 📊 Consumo ----------
+let sessionCost = null, lastLimits = null;
+function turnUsage(r) {
+  const seen = new Set(), names = agentNames(r.events), byAgent = new Map(), models = new Set();
+  let out = 0, ctx = 0;
+  for (const { ev } of r.events) {
+    const m = ev.message;
+    if (ev.type !== 'assistant' || !m || !m.usage) continue;
+    const key = m.id || ev.uuid || Math.random(); if (seen.has(key)) continue; seen.add(key);
+    const u = m.usage, o = u.output_tokens || 0, c = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+    out += o; if (!ev.parent_tool_use_id) ctx = c; if (m.model) models.add(m.model);
+    const who = ev.parent_tool_use_id ? names.get(ev.parent_tool_use_id) || 'subagente' : 'Claude';
+    const g = byAgent.get(who) || { out: 0, calls: 0, model: m.model }; g.out += o; g.calls++; g.model = m.model || g.model; byAgent.set(who, g);
+  }
+  return { out, ctx, byAgent, models, t0: r.t0, prompt: cleanPrompt(r.prompt) };
+}
+const shortModel = m => String(m || '').replace(/^claude-/, '').replace(/-\d{8}$/, '');
+function tile(k, v, sub) { const t = el('div', 'tile'); t.append(el('div', 'k', k), el('div', 'v', v)); if (sub) t.append(el('div', 's', sub)); return t; }
+function barChart(title, rows, value, fmt, sub) {
+  const box = el('div', 'chart');
+  box.append(el('h3', null, title)); box.querySelector('h3').style.marginTop = '0';
+  if (sub) box.append(el('div', 'sub', sub));
+  const max = Math.max(1, ...rows.map(value));
+  const bars = el('div', 'bars');
+  bars.append(Object.assign(el('div', 'ymax', fmt(max))));
+  const gl = el('div', 'gridl'); gl.style.bottom = '50%'; bars.append(gl);
+  rows.forEach((r, i) => {
+    const b = el('div', 'bar' + (turns[i] === shownRec ? ' cur' : ''));
+    b.style.height = Math.max(2, value(r) / max * 100) + '%';
+    b.onmousemove = e => showTip(e, `<div class="m">Turno ${i + 1}${r.t0 ? ' · ' + new Date(r.t0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</div><b>${fmt(value(r))}</b><div class="m"></div>`, r.prompt);
+    b.onmouseleave = () => { $('#vtip').style.display = 'none'; };
+    b.onclick = () => { showTurn(turns[i]); setView('scene'); };
+    bars.append(b);
+  });
+  box.append(bars);
+  const ax = el('div', 'axis'); ax.append(el('span', null, 'turno 1'), el('span', null, `turno ${rows.length}`)); box.append(ax);
+  return box;
+}
+function showTip(e, html, prompt) {
+  const t = $('#vtip'); t.innerHTML = html; if (prompt) t.querySelector('.m:last-child').textContent = prompt.slice(0, 140);
+  t.style.display = 'block';
+  const x = Math.min(e.clientX + 14, W - t.offsetWidth - 8), y = Math.max(8, e.clientY - t.offsetHeight - 10);
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+function renderUsage() {
+  const box = $('#usage'), keepScroll = box.scrollTop, wrap = el('div', 'hwrap');
+  wrap.append(el('h2', null, '📊 Consumo'));
+  wrap.append(el('div', 'sub', 'Tokens de este chat, turno a turno. Los tokens de contexto son lo que Claude relee en cada respuesta (casi todo sale de la caché, que cuesta mucho menos).'));
+  const rows = turns.map(turnUsage), totalOut = rows.reduce((a, r) => a + r.out, 0), last = rows[rows.length - 1];
+  const tiles = el('div', 'tiles');
+  tiles.append(tile('Coste del chat', sessionCost && sessionCost.cost != null ? '$' + sessionCost.cost.toFixed(2) : '—', 'estimado por Claude Code'));
+  tiles.append(tile('Tokens generados', fmtK(totalOut), `en ${rows.length} turno${rows.length === 1 ? '' : 's'}`));
+  tiles.append(tile('Contexto ahora', last ? fmtK(last.ctx) : '—', 'tokens en la última respuesta'));
+  const lim = lastLimits && Object.entries(lastLimits);
+  const names = { five_hour: '5 h', seven_day: 'semana', seven_day_opus: 'Opus' };
+  tiles.append(tile('Límites del plan', lim && lim.length ? lim.map(([k, v]) => `${names[k] || k} ${Math.round((v.utilization || 0) * 100)}%`).join(' · ') : '—', lim && lim.length ? 'uso de cada ventana' : 'aparecen al enviar un mensaje desde el visor'));
+  wrap.append(tiles);
+  if (rows.length) {
+    wrap.append(el('h3', null, 'Por turno'));
+    wrap.append(barChart('Tokens generados por turno', rows, r => r.out, fmtK, 'Lo que escribió Claude (respuestas, código, llamadas a herramientas). Clic en una barra para ver ese turno.'));
+    const sp = el('div'); sp.style.height = '10px'; wrap.append(sp);
+    wrap.append(barChart('Contexto al final de cada turno', rows, r => r.ctx, fmtK, 'Crece a medida que avanza el chat; un chat nuevo empieza de cero.'));
+    const cur = turnUsage(shownRec || rec || turns[turns.length - 1]);
+    wrap.append(el('h3', null, `Por agente · turno ${turns.indexOf(shownRec || rec) + 1}`));
+    const tb = el('table', 'ut'); tb.innerHTML = '<tr><th>Agente</th><th>Modelo</th><th style="text-align:right">Respuestas</th><th style="text-align:right">Tokens generados</th></tr>';
+    for (const [who, g] of [...cur.byAgent.entries()].sort((a, b) => b[1].out - a[1].out)) {
+      const tr = el('tr'); [who, shortModel(g.model), String(g.calls), fmtK(g.out)].forEach((v, i) => { const td = el('td', i >= 2 ? 'n' : null, v); tr.append(td); }); tb.append(tr);
+    }
+    wrap.append(tb);
+  }
+  const mu = sessionCost && sessionCost.models && Object.entries(sessionCost.models);
+  if (mu && mu.length) {
+    wrap.append(el('h3', null, 'Por modelo · todo el chat'));
+    const tb = el('table', 'ut'); tb.innerHTML = '<tr><th>Modelo</th><th style="text-align:right">Tokens generados</th><th style="text-align:right">Coste</th></tr>';
+    for (const [m, v] of mu.sort((a, b) => (b[1].costUSD || 0) - (a[1].costUSD || 0))) {
+      const tr = el('tr'); [shortModel(m), fmtK(v.outputTokens || 0), v.costUSD != null ? '$' + (+v.costUSD).toFixed(2) : '—'].forEach((x, i) => tr.append(el('td', i ? 'n' : null, x))); tb.append(tr);
+    }
+    wrap.append(tb);
+  }
+  box.replaceChildren(wrap); box.scrollTop = keepScroll;
+}
+treeClear(); updateTurnNav();
+if (VS && (VS.getState() || {}).tl) toggleTimeline(true);
+if (VS && (VS.getState() || {}).view) setView(VS.getState().view);
+// estilo de oficina: se recuerda en este visor (y en este navegador)
+function setOfficeStyle(v) {
+  if (!OFFICES[v]) return;
+  officeStyle = v; $('#officeStyle').value = v;
+  if (VS) VS.setState(Object.assign(VS.getState() || {}, { officeStyle: v }));
+  try { localStorage.setItem('av.officeStyle', v); } catch (_) { /* sin almacenamiento */ }
+}
+$('#officeStyle').onchange = () => setOfficeStyle($('#officeStyle').value);
+{ let v = VS && (VS.getState() || {}).officeStyle; try { v = v || localStorage.getItem('av.officeStyle'); } catch (_) { /* nada */ } if (v) setOfficeStyle(v); }
 $('#fit').onclick = () => { follow = true; camTarget = null; };
 function askClaude(mode) {
   const text = $('#prompt').value.trim();
   if (!text && !(mode === 'here' && atts.length)) return $('#prompt').focus();
-  if (mode === 'here' && asking) return;
   const sent = mode === 'here' ? atts.map(a => ({ kind: a.kind, name: a.name, mime: a.mime, data: a.data, path: a.path })) : [];
   if (mode === 'here' && sessOwner) return showBusyChoice(sessOwner, text, sent);  // el chat está abierto en Claude Code
   VS.postMessage({ cmd: 'askClaude', text, mode, attachments: sent });
   if (mode === 'here') {
     toggleChat(true); chatAdd('user', text || 'Mira lo que te adjunto.', null, atts.slice());
-    toast('⚡', 'Enviado: Claude continúa este mismo chat; su respuesta completa aparece en 💬 Conversación.');
-    atts = []; renderAtts(); setAsking(true);
+    if (asking && !document.body.classList.contains('idle')) toast('🕒', 'En cola: Claude lo leerá en cuanto termine lo que está haciendo.');
+    else toast('⚡', 'Enviado: Claude continúa este mismo chat; su respuesta completa aparece en 💬 Conversación.');
+    document.body.classList.remove('idle');
+    atts = []; renderAtts();
+    $('#prompt').value = ''; growPrompt();
+    setAsking(true);
+    return;
   } else if (atts.length) toast('📎', 'Los adjuntos solo se envían con el botón de enviar.');
   $('#prompt').value = ''; growPrompt();
 }
@@ -1857,20 +2405,28 @@ const ICON_WAIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 $('#askHere').innerHTML = ICON_SEND;
 function setAsking(on) {
   asking = on;
-  const b = $('#askHere');
-  b.disabled = false; b.classList.toggle('stop', on);
-  b.innerHTML = on ? ICON_STOP : ICON_SEND;
-  b.title = on ? 'Detener la respuesta de Claude' : 'Enviar a Claude (continúa esta sesión aquí mismo y verás a los robots trabajar en vivo)';
-  b.setAttribute('aria-label', on ? 'Detener' : 'Enviar');
+  $('#askHere').disabled = false;
+  refreshSendBtn();
   document.body.classList.toggle('asking', on);
 }
+// Mientras Claude responde: con texto escrito el botón envía (queda en cola); vacío, detiene
+const hasDraft = () => !!$('#prompt').value.trim() || atts.length > 0;
+function refreshSendBtn() {
+  const b = $('#askHere'); if (b.disabled) return;
+  const stop = asking && !hasDraft() && !document.body.classList.contains('idle');  // entre mensajes: botón de enviar
+  b.classList.toggle('stop', stop);
+  b.innerHTML = stop ? ICON_STOP : ICON_SEND;
+  b.title = stop ? 'Detener la respuesta de Claude' : asking ? 'Enviar: Claude lo leerá en cuanto termine lo que está haciendo' : 'Enviar a Claude (continúa esta sesión aquí mismo y verás a los robots trabajar en vivo)';
+  b.setAttribute('aria-label', stop ? 'Detener' : 'Enviar');
+}
+$('#prompt').addEventListener('input', refreshSendBtn);
 let sessPinned = false, viewingFile = null;
 function setSessionLabel(title) { $('#session').textContent = '🗂️ ' + (title || 'Chats') + (sessPinned ? ' 📌' : '') + ' ▾'; $('#session').title = (title || '') + ' — tus chats: abrir, continuar o eliminar'; }
 
 // ---------- Adjuntos: pegar, arrastrar y 📎 ----------
 const IMG_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 function renderAtts() {
-  const box = $('#atts'); box.replaceChildren();
+  const box = $('#atts'); box.replaceChildren(); refreshSendBtn();
   atts.forEach((a, i) => {
     const t = el('div', 'att'); t.title = a.path || a.name;
     if (a.preview) { const img = el('img'); img.src = a.preview; t.append(img); }
@@ -1961,7 +2517,7 @@ function renderChatList() {
     main.append(t, el('div', 'cm', `${agoTxt(s.mtime)} · $${(s.cost || 0).toFixed(2)}${s.prompt && s.title ? ' · ' + s.prompt : ''}`));
     main.onclick = () => VS.postMessage({ cmd: 'openChat', file: s.file });
     const acts = el('div', 'cacts');
-    const ib = (txt, title, fn, cls) => { const x = el('button', 'ib' + (cls ? ' ' + cls : ''), txt); x.title = title; x.onclick = fn; return x; };
+    const ib = (txt, title, fn, cls) => { const x = el('button', 'ib' + (cls ? ' ' + cls : ''), txt); x.dataset.tip = title; x.setAttribute('aria-label', title); x.onclick = fn; return x; };
     acts.append(ib('👁', 'Ver en el visor', () => VS.postMessage({ cmd: 'openChat', file: s.file })),
                 ib('⌨️', 'Continuar en la terminal', () => VS.postMessage({ cmd: 'resumeChat', file: s.file, cwd: chatsData.cwd })));
     if (!busy) acts.append(ib('🗑️', 'Eliminar (va a la papelera)', () => VS.postMessage({ cmd: 'deleteChats', files: [s.file] }), 'del'));
@@ -2065,6 +2621,49 @@ function renderQuestions(b, r) {
 
 // ---------- Panel 🗄️ Bases (Odoo) ----------
 let dbsData = null;
+// ---------- Servidor de Odoo (lo arranca la extensión con tu .conf; Claude lo controla con odoo_server) ----------
+let srv = null;
+const SRV_DOT = { running: '🟢', starting: '🟡', stopping: '🟡', error: '🔴', stopped: '⚪', external: '🟠' };
+function onServer(m) {
+  srv = m;
+  const b = $('#srvBtn');
+  b.textContent = (SRV_DOT[m.state] || '⚪') + ' Odoo' + (m.state === 'running' && m.errors && m.errors.length ? ' ⚠' : '');
+  b.dataset.tip = `Servidor de Odoo ${m.text}${m.db ? ' · ' + m.db : ''} · :${m.port}`;
+  if (openNode && openNode.kind === 'server') openServer();
+}
+function openServer() {
+  openNode = { kind: 'server' };
+  const b = $('#pbody'); b.replaceChildren(el('h2', null, '🖥️ Servidor de Odoo'));
+  const send = action => VS.postMessage({ cmd: 'odooServer', action });
+  if (!srv) { b.append(el('div', 'sub', 'Cargando…')); $('#panel').classList.add('open'); return; }
+  const since = srv.readyAt && srv.state === 'running' ? ` · desde las ${new Date(srv.readyAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+  b.append(el('div', 'sub', `${SRV_DOT[srv.state] || '⚪'} ${srv.text} · puerto ${srv.port}${srv.db ? ' · base ' + srv.db : ''}${since}`));
+  const acts = el('div', 'actions big'), on = srv.state === 'running' || srv.state === 'external' || srv.state === 'starting';
+  if (on) acts.append(button('🔄 Reiniciar', () => send('restart')), button('⬆️ Reiniciar actualizando módulos…', () => send('update')), button('⏹ Detener', () => send('stop')));
+  else acts.append(button('▶ Iniciar', () => send('start')), button('⬆️ Iniciar actualizando módulos…', () => send('update')));
+  b.append(acts);
+  if (srv.state === 'external') b.append(el('div', 'txt', 'Este Odoo está abierto en una terminal. Si lo reinicias desde aquí, te pediré permiso para detenerlo y gestionarlo desde VS Code: así Claude también podrá reiniciarlo y leer su log.'));
+  if (srv.state === 'error' && srv.lastExit) b.append(el('div', 'errbox', `Odoo se cerró con código ${srv.lastExit.code}. Mira el log para ver por qué.`));
+  if (srv.errors && srv.errors.length) {
+    b.append(el('h3', null, `Errores del último arranque (${srv.errors.length})`));
+    for (const e of srv.errors) {
+      const box = el('div', 'errbox'); box.append(el('div', null, e.title));
+      const row = el('div', 'actions');
+      if (e.frame) row.append(button(`↗ ${e.frame.file.split('/').pop()}:${e.frame.line}`, () => VS.postMessage({ cmd: 'openFile', path: e.frame.file, line: e.frame.line })));
+      row.append(button('🤖 Enviar a Claude', () => VS.postMessage({ cmd: 'odooSend', what: 'el error', text: `Odoo dio este error al arrancar (base ${srv.db}): ${e.title}${e.frame ? `\nArchivo: ${e.frame.file}:${e.frame.line}` : ''}\n\nMira el log completo con odoo_log, corrige la causa y reinicia Odoo con la herramienta odoo_server para comprobarlo.` })));
+      box.append(row); b.append(box);
+    }
+  }
+  const more = el('div', 'actions');
+  more.append(button('📜 Ver log', () => send('log')), button('🗄️ Cambiar base…', () => send('db')), button('⚙️ Cambiar odoo-bin / .conf…', () => send('profile')));
+  b.append(more);
+  if (srv.conf) { b.append(el('h3', null, 'Cómo lo arranco')); b.append(el('pre', 'mono', `${srv.python} ${srv.bin} -c ${srv.conf}${srv.db ? ' -d ' + srv.db : ''}`)); }
+  b.append(el('h3', null, 'Claude'));
+  b.append(el('div', 'sub', 'Claude puede reiniciar Odoo (también con -u de los módulos que cambió) y leer este log con la herramienta odoo_server del plugin odoo-kit. Claude Code te pide permiso la primera vez.'));
+  $('#panel').classList.add('open');
+}
+$('#srvBtn').onclick = () => openNode && openNode.kind === 'server' ? closePanel() : openServer();
+
 function openDbs() {
   openNode = { kind: 'dbs' };
   if (!dbsData) $('#pbody').replaceChildren(el('h2', null, '🗄️ Bases de datos'), el('div', 'sub', 'Consultando el servidor de Odoo…'));
@@ -2114,13 +2713,14 @@ $('#menu').addEventListener('click', e => { if (e.target.closest('button')) $('#
 document.addEventListener('click', e => { if (!e.target.closest('.menuwrap')) $('#menu').classList.remove('open'); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#menu').classList.remove('open'); });
 function showLimits(w) {
+  lastLimits = w;
   const names = { five_hour: '5 h', seven_day: 'semana', seven_day_opus: 'Opus' };
   $('#limits').innerHTML = '⏱ ' + Object.entries(w || {}).map(([k, v]) => { const p = Math.round((v.utilization || 0) * 100); return `${names[k] || k} <b class="${p > 80 ? 'hot' : ''}">${p}%</b>`; }).join(' · ');
 }
 if (VS) {
   $('#ownerGo').onclick = () => VS.postMessage({ cmd: 'sendToClaudeCode', text: '' });
   $('#askHere').onclick = () => {
-    if (!asking) return askClaude('here');
+    if (!asking || hasDraft()) return askClaude('here');
     VS.postMessage({ cmd: 'stopAsk' }); $('#askHere').innerHTML = ICON_WAIT; $('#askHere').title = 'Deteniendo…'; $('#askHere').disabled = true;
   };
   $('#attach').onclick = () => VS.postMessage({ cmd: 'pickAttach' });

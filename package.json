@@ -1,8 +1,8 @@
 {
   "name": "claude-agent-viewer",
   "displayName": "Agent Viewer for Claude Code + Odoo",
-  "description": "Watch Claude Code work as animated robots, talk to Claude, browse chats, usage & limits — plus Odoo tools: module checks with quick fixes, test runner, OCA helper, module map. | Mira a Claude Code trabajar como robots animados, habla con Claude, ve tus chats, consumo y límites — más herramientas de Odoo.",
-  "version": "0.8.1",
+  "description": "Watch Claude Code work as animated robots (scene or office with 6 styles), see the files it touches, usage and limits, and talk to it — plus Odoo tools: start/restart your Odoo server (Claude can too), module checks, tests, OCA helper, module map. | Mira a Claude Code trabajar como robots (escena u oficina), qué archivos toca, su consumo, y háblale — más herramientas de Odoo: arranca y reinicia tu servidor (Claude también).",
+  "version": "0.11.0",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -24,7 +24,10 @@
     "subagents",
     "visualization",
     "odoo",
-    "oca"
+    "oca",
+    "office",
+    "usage",
+    "tokens"
   ],
   "main": "./extension.js",
   "activationEvents": [
@@ -217,6 +220,36 @@
         "title": "Abrir el panel Claude (chats, agentes, consumo)",
         "category": "Agent Viewer",
         "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "odooKit.server.menu",
+        "title": "Odoo: servidor (iniciar, detener, reiniciar…)",
+        "category": "Agent Viewer"
+      },
+      {
+        "command": "odooKit.server.start",
+        "title": "Odoo: iniciar servidor",
+        "category": "Agent Viewer"
+      },
+      {
+        "command": "odooKit.server.stop",
+        "title": "Odoo: detener servidor",
+        "category": "Agent Viewer"
+      },
+      {
+        "command": "odooKit.server.restart",
+        "title": "Odoo: reiniciar servidor",
+        "category": "Agent Viewer"
+      },
+      {
+        "command": "odooKit.server.update",
+        "title": "Odoo: reiniciar servidor actualizando módulos…",
+        "category": "Agent Viewer"
+      },
+      {
+        "command": "odooKit.server.log",
+        "title": "Odoo: ver log del servidor",
+        "category": "Agent Viewer"
       }
     ],
     "menus": {
@@ -311,6 +344,30 @@
         },
         {
           "command": "odooKit.databases",
+          "when": "claudeAgentViewer.odoo"
+        },
+        {
+          "command": "odooKit.server.menu",
+          "when": "claudeAgentViewer.odoo"
+        },
+        {
+          "command": "odooKit.server.start",
+          "when": "claudeAgentViewer.odoo"
+        },
+        {
+          "command": "odooKit.server.stop",
+          "when": "claudeAgentViewer.odoo"
+        },
+        {
+          "command": "odooKit.server.restart",
+          "when": "claudeAgentViewer.odoo"
+        },
+        {
+          "command": "odooKit.server.update",
+          "when": "claudeAgentViewer.odoo"
+        },
+        {
+          "command": "odooKit.server.log",
           "when": "claudeAgentViewer.odoo"
         }
       ],
