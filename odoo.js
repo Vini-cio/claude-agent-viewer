@@ -45,6 +45,7 @@ async function activate(ctx, viewer) {
     vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('odooKit.checkOnSave') && !U.cfg().get('checkOnSave')) diag.clear(); }),
   );
   vscode.workspace.textDocuments.forEach(checkDocument);
+  require('./odoo-fixes').activate(context);
   require('./odoo-runner').activate(context, hub);
   require('./odoo-oca').activate(context, hub);
   map = require('./odoo-map').activate(context);
@@ -219,4 +220,4 @@ async function installClaudePlugin() {
   vscode.window.showInformationMessage('Odoo: instalando el plugin en Claude Code. Cuando termine, abre una sesión nueva de Claude.');
 }
 
-module.exports = { activate, onEvents, onViewerMessage, viewerReady };
+module.exports = { activate, onEvents, onViewerMessage, viewerReady, claudeBinary };

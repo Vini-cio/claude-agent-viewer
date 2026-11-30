@@ -50,6 +50,24 @@ The extension opens the viewer in an editor tab and **listens to your existing C
 
 Claude Code writes each session to `~/.claude/projects/<project>/<session>.jsonl` and each subagent to `<session>/subagents/agent-<id>.jsonl`. The subagent's `agent-<id>.meta.json` holds `toolUseId`, which is the id of the `Agent` tool call that launched it. `watcher.js` tails those files and turns them into the same events the page already understands. It only reads them and never writes. These files are an internal Claude Code format, so a Claude Code update may require changes here.
 
+## Claude panel
+
+A **Claude** view in the activity bar, built from your local Claude Code data (`~/.claude`). Nothing is sent anywhere.
+
+- **Chats by project**: every Claude Code chat, grouped by project, with its title, how long ago and estimated cost. **Click** a chat to watch it in the animated viewer. **▶** continues it in the terminal (`claude --resume`). The view title has **New chat** buttons for VS Code and the terminal.
+- **Agents & automations**: subagents, skills (`/` commands), hooks, MCP servers, plugins and background agents. Each comes from your user settings, the project or a plugin. Click an item to open its definition.
+- **Usage & limits**: spend today, over 7 days and over 30 days, by project and by model. Amounts are API-equivalent estimates computed by Claude Code. Your plan limits (5-hour window and weekly) appear once you talk to Claude from the viewer, because Claude Code only reports them while it answers.
+
+**Talk to Claude from the viewer.** The bottom bar has two ways to send a message:
+- **💬 Chat** copies the message and opens the Claude Code chat.
+- **⚡ Here** continues the chat that the viewer is showing (`claude -p --resume`), so you watch the robots work live and the limits update.
+
+  ⚡ Here has no window for approving actions. The `agentViewer.askPermissionMode` setting controls what Claude may do: `default` only proposes, `acceptEdits` may edit files, `plan` only plans.
+
+If Claude Code isn't installed, the viewer shows an **Install Claude Code** button.
+
+Claude.ai web projects, chats and artifacts live in the cloud. There is no local data for them, so they are not shown.
+
 ## Odoo tools (only in Odoo projects)
 
 When the workspace contains Odoo modules (`__manifest__.py`), the extension adds an **Odoo** view to the activity bar and several Odoo tools. In any other project they stay hidden. Everything is wired into the animated viewer.
@@ -76,6 +94,17 @@ Every `.py`, `.xml` and `ir.model.access.csv` is checked when you open or save i
 | `ir.model.access.csv` | Header, column count, `model_id:id`, 0/1 permissions, declared in the manifest |
 
 On about 1,800 Odoo 18 files (core and custom), the checks raised 5 warnings, and each one pointed to something real.
+
+### Quick fixes (💡 / Cmd+.)
+On an Odoo warning, the lightbulb offers a ready-made fix:
+- import the file in its `__init__.py`, or the folder in the module;
+- create a missing `__init__.py`;
+- add the file to the manifest's `data`;
+- `<tree>` → `<list>` and `view_mode` `tree` → `list`;
+- fix the `ir.model.access.csv` header;
+- set the license.
+
+Every warning also offers **💬 Ask Claude to fix it**, with the file, line and message included.
 
 ### OCA helper
 - **OCA: check module.** Checks the manifest (version, license, OCA author, website, development_status), `readme/` fragments, `README.rst`, the icon, tests and pre-commit. Problems are graded as error, warning or recommendation. On all of OCA `l10n-spain` it reports no false errors.

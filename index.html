@@ -46,7 +46,15 @@
   #run.stop { background: var(--err); }
 
   /* ---------- vistas ---------- */
-  body.vs #bar { display: none; }
+  body.vs #run { display: none; }
+  body:not(.vs) .askbtn { display: none; }
+  .askbtn { padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .askbtn:hover { border-color: var(--root); }
+  .askbtn.here { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .askbtn:disabled { opacity: .55; cursor: progress; }
+  body.vs #bar { padding: 6px; } body.vs #prompt { min-height: 34px; padding: 7px 10px; }
+  #hint .acts { margin-top: 14px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; pointer-events: auto; }
+  #limits { color: var(--muted); font-size: 12px; } #limits b { color: var(--text); } #limits .hot { color: #ffb86b; }
   body:not(.odoo) .odooonly { display: none; }
   .btn.odoo { border-color: #4b3a6e; }
   .btn.odoo:hover { border-color: #c39bff; }
@@ -125,9 +133,11 @@
 <div id="top">
   <h1><span>🤖</span> Agent Viewer <small>for Claude Code + Odoo</small></h1>
   <div id="stats"></div>
+  <span id="limits"></span>
   <div class="grow"></div>
   <div class="btns">
     <button class="btn vsonly" id="session" title="Elegir otra sesión de Claude Code">Sesión…</button>
+    <button class="btn vsonly" id="newChat" title="Abrir un chat nuevo de Claude Code">💬 Nuevo chat</button>
     <button class="btn odoo odooonly" id="oTest" title="Ejecutar los tests de un módulo en tu base de pruebas">🧪 Tests</button>
     <button class="btn odoo odooonly" id="oMap" title="Mapa de módulos y modelos">🗺️ Mapa</button>
     <button class="btn odoo odooonly" id="oConnect" title="Darle a Claude acceso de solo lectura a tu Odoo">🔌 Conectar</button>
@@ -149,8 +159,10 @@
 <div id="panel"><button class="btn x" id="close">✕</button><div id="pbody"></div></div>
 
 <form id="bar">
-  <textarea id="prompt" rows="1" placeholder="¿Qué quieres que haga Claude? (Cmd/Ctrl+Enter para ejecutar)"></textarea>
+  <textarea id="prompt" rows="1" placeholder="Pídele algo a Claude… (Cmd/Ctrl+Enter para enviar)"></textarea>
   <button id="run">Ejecutar</button>
+  <button type="button" class="askbtn" id="askChat" title="Copia el mensaje y abre el chat de Claude Code en VS Code">💬 Chat</button>
+  <button type="button" class="askbtn here" id="askHere" title="Continúa esta sesión aquí mismo (claude --resume): verás a los robots trabajar en vivo">⚡ Aquí</button>
 </form>
 
 <script>
@@ -415,7 +427,7 @@ function autoFit(k) {
     x0 = Math.min(x0, a.tx - 200 * s); x1 = Math.max(x1, a.tx + 340 * s);
     y0 = Math.min(y0, a.ty - 175 * s); y1 = Math.max(y1, a.ty + ((a.id === 'root' && S.odooPill) ? 195 : 150) * s);
   }
-  const top = uiTop, bottom = (tl ? tl.h : 0) + (VS ? 0 : 84) + 10, panelW = (openNode && W > 900) ? 440 : 0;
+  const top = uiTop, bottom = (tl ? tl.h : 0) + barSpace + 10, panelW = (openNode && W > 900) ? 440 : 0;
   const s = Math.max(.25, Math.min(1.2, (W - panelW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
   const cx = (x0 + x1) / 2 + panelW / 2 / s, cy = (y0 + y1) / 2 - (top - bottom) / 2 / s;
   cam.s += (s - cam.s) * k; cam.x += (cx - cam.x) * k; cam.y += (cy - cam.y) * k;
@@ -741,35 +753,63 @@ function wrap(g, text, maxW, maxLines) {
   return lines.map(l => fit(l, maxW));
 }
 
+// Zona visible en coordenadas del mundo (para que los globos nunca se salgan de la ventana)
+function viewBounds(margin = 10) {
+  const panelW = $('#panel').classList.contains('open') ? Math.min(432, W - 24) + 12 : 0;
+  return { x0: cam.x + (margin - W / 2) / cam.s, x1: cam.x + (W - panelW - margin - W / 2) / cam.s,
+           y0: cam.y + (uiTop - H / 2) / cam.s, y1: cam.y + (H - (tl ? tl.h : 0) - barSpace - margin - H / 2) / cam.s };
+}
+
+// Globo de diálogo que sale de la boca: a la izquierda si cabe, si no a la derecha; si no cabe en ningún lado, se estrecha
+function speech(g, a, text, style, alpha, age) {
+  const sc = scl(a), V = viewBounds(), my0 = (a.mouth || [a.x, a.y - 30 * sc])[1];
+  g.font = `13px ${SANS}`;
+  const gap = 44 * sc, roomL = (a.x - gap) - V.x0, roomR = V.x1 - (a.x + gap);
+  let maxW = 240, lines = wrap(g, text, maxW, 3), w = Math.max(...lines.map(l => g.measureText(l).width)) + 28;
+  let side = roomL >= w || roomL >= roomR ? -1 : 1;
+  const room = side < 0 ? roomL : roomR;
+  if (w > room) {  // no cabe: más angosto y con más líneas
+    maxW = Math.max(90, room - 32);
+    lines = wrap(g, text, maxW, 5); w = Math.max(...lines.map(l => g.measureText(l).width)) + 28;
+  }
+  const lh = 17, h = lines.length * lh + 16;
+  const edge = a.x + side * gap, tipX = a.x + side * 27 * sc;
+  const x = side < 0 ? edge - w : edge;
+  const my = Math.max(V.y0 + h / 2, Math.min(V.y1 - h / 2, my0)), y = my - h / 2;
+  const k = easeBack(age / .35);
+  g.save(); g.globalAlpha = alpha;
+  g.translate(tipX, my0); g.scale(k, k); g.translate(-tipX, -my0);
+  g.shadowColor = style.shadow; g.shadowBlur = style.blur;
+  g.fillStyle = style.bg; roundRect(g, x, y, w, h, 13); g.fill(); g.shadowBlur = 0;
+  if (style.border) { g.strokeStyle = style.border; g.lineWidth = 1.5; g.stroke(); }
+  // colita hacia la boca
+  const ty = Math.max(y + 10, Math.min(y + h - 10, my0));
+  g.beginPath(); g.moveTo(edge - side * 2, ty - 9); g.quadraticCurveTo(edge + side * 8, ty - 3, tipX, my0 + 1);
+  g.quadraticCurveTo(edge + side * 6, ty + 5, edge - side * 2, ty + 7); g.fill();
+  if (style.mark) { g.fillStyle = style.mark; g.fillRect(x + 10, y + 8, 3, h - 16); }
+  g.fillStyle = style.fg; g.textAlign = 'left'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, x + 19, y + 8 + lh / 2 + i * lh + 1));
+  g.restore();
+}
+
 function drawBubble(g, a, now) {
   // una alerta de Odoo se muestra unos segundos en un globo rojo, sin borrar lo que dijo el agente
   if (a.alert && now - a.alert.t < 6500) {
-    const age = (now - a.alert.t) / 1000, sc = scl(a);
-    g.save(); g.globalAlpha = Math.min(1, age * 5) * Math.min(1, (6.5 - age) * 1.5);
-    g.font = `13px ${SANS}`;
-    const lines = wrap(g, a.alert.text, 240, 3), lh = 17;
-    const w = Math.max(...lines.map(l => g.measureText(l).width)) + 28, h = lines.length * lh + 16;
-    const my = (a.mouth || [a.x, a.y - 30 * sc])[1], tipX = a.x - 27 * sc, rx = a.x - 44 * sc, x = rx - w, y = my - h / 2;
-    const k = easeBack(age / .35); g.translate(tipX, my); g.scale(k, k); g.translate(-tipX, -my);
-    g.shadowColor = 'rgba(255,80,80,.45)'; g.shadowBlur = 16;
-    g.fillStyle = '#fff1f1'; roundRect(g, x, y, w, h, 13); g.fill(); g.shadowBlur = 0;
-    g.strokeStyle = COL.err; g.lineWidth = 1.5; g.stroke();
-    g.beginPath(); g.moveTo(rx - 2, my - 9); g.quadraticCurveTo(rx + 8, my - 3, tipX, my + 1); g.quadraticCurveTo(rx + 6, my + 5, rx - 2, my + 7); g.fill();
-    g.fillStyle = '#5a1010'; g.textAlign = 'left'; g.textBaseline = 'middle';
-    lines.forEach((l, i) => g.fillText(l, x + 14, y + 8 + lh / 2 + i * lh + 1));
-    g.restore();
+    const age = (now - a.alert.t) / 1000;
+    speech(g, a, a.alert.text, { bg: '#fff1f1', fg: '#5a1010', border: COL.err, shadow: 'rgba(255,80,80,.45)', blur: 16, mark: COL.err },
+      Math.min(1, age * 5) * Math.min(1, (6.5 - age) * 1.5), age);
     return;
   }
   if (!a.bubble) return;
   const age = (now - a.bubbleT) / 1000, sc = scl(a), thinking = a.bubbleThinking;
-  g.save();
   if (thinking) {
-    // nube de pensamiento sobre la cabeza
-    const life = 4; if (age > life) { g.restore(); return; }
-    g.globalAlpha = Math.min(1, age * 5) * Math.min(1, (life - age) * 1.5);
+    // nube de pensamiento sobre la cabeza (se corre hacia adentro si está en el borde)
+    const life = 4; if (age > life) return;
+    g.save(); g.globalAlpha = Math.min(1, age * 5) * Math.min(1, (life - age) * 1.5);
     g.font = `12.5px ${SANS}`;
-    const txt = a.bubble === 'pensando…' ? '' : fit(a.bubble, 230), w = txt ? g.measureText(txt).width + 26 : 58, h = 30;
-    const cx = a.x, x = cx - w / 2, y = a.y - 118 * sc - h, k = easeBack(age / .35);
+    const V = viewBounds();
+    const txt = a.bubble === 'pensando…' ? '' : fit(a.bubble, Math.min(230, V.x1 - V.x0 - 40)), w = txt ? g.measureText(txt).width + 26 : 58, h = 30;
+    const cx = a.x, x = Math.max(V.x0, Math.min(V.x1 - w, cx - w / 2)), y = Math.max(V.y0, a.y - 118 * sc - h), k = easeBack(age / .35);
     g.translate(cx, y + h); g.scale(k, k); g.translate(-cx, -(y + h));
     g.fillStyle = 'rgba(32,42,74,.96)'; g.strokeStyle = a.color; g.lineWidth = 1.2;
     roundRect(g, x, y, w, h, 15); g.fill(); g.stroke();
@@ -780,24 +820,11 @@ function drawBubble(g, a, now) {
     }
     g.restore(); return;
   }
-  // globo de diálogo que sale de la boca; la última respuesta del principal se queda al terminar
+  // globo de diálogo; la última respuesta del principal se queda al terminar
   const keep = a.id === 'root' && a.status !== 'run', life = Math.min(16, 6 + a.bubble.length / 25);
-  if (!keep && age > life) { g.restore(); return; }
-  g.globalAlpha = Math.min(1, age * 5) * (keep ? 1 : Math.min(1, (life - age) * 1.5));
-  g.font = `13px ${SANS}`;
-  const lines = wrap(g, a.bubble, 240, 3), lh = 17;
-  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 28, h = lines.length * lh + 16;
-  const [mx, my] = a.mouth || [a.x, a.y - 30 * sc];
-  const tipX = a.x - 27 * sc, rx = a.x - 44 * sc, x = rx - w, y = my - h / 2, k = easeBack(age / .35);
-  g.translate(tipX, my); g.scale(k, k); g.translate(-tipX, -my);
-  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12;
-  g.fillStyle = '#eef2fb'; roundRect(g, x, y, w, h, 13); g.fill(); g.shadowBlur = 0;
-  // colita hacia la boca
-  g.beginPath(); g.moveTo(rx - 2, my - 9); g.quadraticCurveTo(rx + 8, my - 3, tipX, my + 1); g.quadraticCurveTo(rx + 6, my + 5, rx - 2, my + 7); g.fill();
-  g.fillStyle = a.color; g.fillRect(x + 10, y + 8, 3, h - 16);  // marca de color del agente
-  g.fillStyle = '#0b1020'; g.textAlign = 'left'; g.textBaseline = 'middle';
-  lines.forEach((l, i) => g.fillText(l, x + 19, y + 8 + lh / 2 + i * lh + 1));
-  g.restore();
+  if (!keep && age > life) return;
+  speech(g, a, a.bubble, { bg: '#eef2fb', fg: '#0b1020', shadow: 'rgba(0,0,0,.35)', blur: 12, mark: a.color },
+    Math.min(1, age * 5) * (keep ? 1 : Math.min(1, (life - age) * 1.5)), age);
 }
 
 // ---------- Efectos: tarjetas volando al estante y sobres de resultado ----------
@@ -845,7 +872,7 @@ function drawFx(g, now) {
 function drawTimeline(g, now) {
   const rowsAll = S.order, maxRows = 7;
   const ids = rowsAll.length <= maxRows ? rowsAll : [rowsAll[0]].concat(rowsAll.slice(-(maxRows - 1)));
-  const h = 34 + ids.length * 20, y0 = H - (VS ? 0 : 84) - h;
+  const h = 34 + ids.length * 20, y0 = H - barSpace - h;
   tl = { h };
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = 'rgba(8,12,24,.94)'; g.fillRect(0, y0, W, h);
@@ -999,12 +1026,13 @@ function drawTooltip(g) {
   });
 }
 
-let statTick = 0, lastFrame = performance.now(), uiTop = 56;
+let statTick = 0, lastFrame = performance.now(), uiTop = 56, barSpace = 84;
 function measureUi() {
+  const bar = $('#bar'); barSpace = bar.offsetParent ? bar.offsetHeight + 24 : 0;
   const tb = $('#top').getBoundingClientRect().bottom, ask = $('#ask');
   if (ask.style.top !== tb + 'px') ask.style.top = tb + 'px';
   uiTop = ask.classList.contains('show') ? ask.getBoundingClientRect().bottom + 14 : tb + 8;
-  const tb2 = ((tl && S) ? tl.h : 0) + (VS ? 0 : 84) + 12 + 'px';  // los avisos flotan justo encima de la línea de tiempo
+  const tb2 = ((tl && S) ? tl.h : 0) + barSpace + 12 + 'px';  // los avisos flotan justo encima de la línea de tiempo
   if ($('#toasts').style.bottom !== tb2) $('#toasts').style.bottom = tb2;
 }
 function loop() {
@@ -1256,6 +1284,7 @@ function stopAll() {
 
 $('#bar').onsubmit = e => {
   e.preventDefault();
+  if (VS) return askClaude('here');
   if (es || replayTimer) return stopAll();
   const prompt = $('#prompt').value.trim(); if (!prompt) return;
   resetState(prompt);
@@ -1271,7 +1300,7 @@ $('#bar').onsubmit = e => {
   };
   es.onerror = () => stopAll();  // evita que EventSource se reconecte y relance el prompt
 };
-$('#prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#bar').requestSubmit(); });
+$('#prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); VS ? askClaude('here') : $('#bar').requestSubmit(); } });
 
 function replay() {
   if (!rec || !rec.events.length) return;
@@ -1421,7 +1450,16 @@ if (VS) {
     if (m.type === 'odooRun') onOdooRun(m);
     if (m.type === 'odooNote') toast(m.icon, m.text);
     if (m.type === 'loadFile') loadText(m.text, m.name);
-    if (m.type === 'status') { $('#hint').textContent = m.text; $('#hint').style.display = ''; }
+    if (m.type === 'status') {
+      const h = $('#hint'); h.replaceChildren(el('div', null, m.text)); h.style.display = '';
+      if (m.actions) { const acts = el('div', 'acts'); m.actions.forEach(a => { const b = el('button', 'btn', a.label); b.onclick = () => VS.postMessage({ cmd: a.cmd }); acts.append(b); }); h.append(acts); }
+    }
+    if (m.type === 'askState') {
+      $('#askHere').disabled = m.running; $('#askHere').textContent = m.running ? '⏳ Respondiendo…' : '⚡ Aquí';
+      if (!m.running) toast(m.ok ? '✅' : '⚠️', m.ok ? `Claude respondió${m.cost != null ? ` (costo estimado $${m.cost.toFixed(2)})` : ''}` + (m.denied ? ` · ${m.denied} acción(es) sin permiso: usa 💬 Chat para aprobarlas` : '')
+        : 'Claude no pudo terminar. Mira el visor o usa 💬 Chat.');
+    }
+    if (m.type === 'limits') showLimits(m.windows);
   });
   VS.postMessage({ cmd: 'ready' });
 }
@@ -1432,6 +1470,21 @@ if (VS) {
 $('#vGraph').onclick = () => { document.body.classList.remove('tree'); $('#vGraph').classList.add('on'); $('#vTree').classList.remove('on'); };
 $('#vTree').onclick = () => { document.body.classList.add('tree'); $('#vTree').classList.add('on'); $('#vGraph').classList.remove('on'); };
 $('#fit').onclick = () => { follow = true; camTarget = null; };
+function askClaude(mode) {
+  const text = $('#prompt').value.trim(); if (!text) return $('#prompt').focus();
+  VS.postMessage({ cmd: 'askClaude', text, mode });
+  if (mode === 'here') toast('⚡', 'Enviado: Claude continúa esta sesión aquí; los robots se moverán en vivo.');
+  $('#prompt').value = '';
+}
+function showLimits(w) {
+  const names = { five_hour: '5 h', seven_day: 'semana', seven_day_opus: 'Opus' };
+  $('#limits').innerHTML = '⏱ ' + Object.entries(w || {}).map(([k, v]) => { const p = Math.round((v.utilization || 0) * 100); return `${names[k] || k} <b class="${p > 80 ? 'hot' : ''}">${p}%</b>`; }).join(' · ');
+}
+if (VS) {
+  $('#askChat').onclick = () => askClaude('chat');
+  $('#askHere').onclick = () => askClaude('here');
+  $('#newChat').onclick = () => VS.postMessage({ cmd: 'newChat' });
+}
 $('#oTest').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.test' });
 $('#oMap').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.map' });
 $('#oConnect').onclick = () => VS && VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.connect' });

@@ -10,6 +10,8 @@ let panel = null;     // la pestaña del visor
 let watcher = null;   // sesión que se está escuchando
 let pinned = false;   // true si el usuario eligió una sesión a mano (no seguir la más reciente)
 let followTimer = null;
+let pendingSession = null;  // sesión a mostrar cuando el visor termine de cargar
+let claude = null;          // panel "Claude": chats, agentes, consumo, hablar con Claude
 
 function activate(context) {
   context.subscriptions.push(
@@ -23,6 +25,7 @@ function activate(context) {
   item.show();
   context.subscriptions.push(item, { dispose: stopWatching });
   odoo.activate(context, { post }).catch(err => console.error('[claude-agent-viewer] odoo', err));
+  claude = require('./claude-hub').activate(context, { post, openSession: file => openSession(context, file) }, odoo.claudeBinary);
 }
 
 function deactivate() { stopWatching(); }
@@ -40,6 +43,12 @@ function open(context) {
   panel.webview.onDidReceiveMessage(m => onMessage(context, m), null, context.subscriptions);
 }
 
+function openSession(context, file) {
+  pinned = true;
+  if (panel) { panel.reveal(vscode.ViewColumn.Beside); watch(file); }
+  else { pendingSession = file; open(context); }
+}
+
 function html(context, webview) {
   const nonce = crypto.randomBytes(16).toString('base64');
   const csp = `default-src 'none'; style-src 'unsafe-inline' ${webview.cspSource}; `
@@ -52,12 +61,20 @@ function html(context, webview) {
 async function onMessage(context, m) {
   if (m.cmd === 'ready') {
     const latest = listSessions(projectDir())[0];
-    if (latest) watch(latest.file); else post({ type: 'status', text: 'No encontré sesiones de Claude Code para este proyecto.' });
+    if (pendingSession) { watch(pendingSession); pendingSession = null; }
+    else if (latest) watch(latest.file);
+    else if (!claude.hasClaudeExtension() && !odoo.claudeBinary()) post({ type: 'status', text: 'Para ver a tus agentes necesitas Claude Code. Instálalo, inicia sesión y escríbele: aquí aparecerá al momento.',
+      actions: [{ label: '⬇️ Instalar Claude Code', cmd: 'installClaude' }] });
+    else post({ type: 'status', text: 'Todavía no hay chats de Claude en este proyecto. Abre uno y escríbele: aquí aparecerá cada agente como un robot.',
+      actions: [{ label: '💬 Nuevo chat de Claude', cmd: 'newChat' }] });
     startFollowing();
     odoo.viewerReady();
   }
   if (m.cmd && m.cmd.startsWith('odoo')) odoo.onViewerMessage(m);
   if (m.cmd === 'pick') pickSession(context);
+  if (m.cmd === 'newChat') claude.newChat();
+  if (m.cmd === 'installClaude') claude.installClaude();
+  if (m.cmd === 'askClaude' && m.text) m.mode === 'here' ? claude.askHere(m.text, watcher && watcher.file) : claude.askInChat(m.text);
   if (m.cmd === 'openFile' && m.path) {
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(m.path));
