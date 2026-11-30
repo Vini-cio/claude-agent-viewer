@@ -67,15 +67,31 @@ setTimeout(() => {
     ok('dbError', !!document.querySelector('.errbox'));
 
     send({ type: 'askState', running: true });
-    ok('stopButton', document.querySelector('#askHere').textContent);
+    ok('stopButton', document.querySelector('#askHere').getAttribute('aria-label'));
     send({ type: 'askState', running: false, ok: true, cost: 0.12 });
-    ok('hereButton', document.querySelector('#askHere').textContent);
+    ok('hereButton', document.querySelector('#askHere').getAttribute('aria-label'));
+    ok('cameraFinite', [cam.x, cam.y, cam.s].every(Number.isFinite));
+    ok('chatButtonGone', !document.querySelector('#askChat'));
 
     const p = document.querySelector('#prompt'); p.value = 'hola';
     p.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
     ok('shiftEnterKeeps', p.value === 'hola');
     p.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     ok('enterSends', JSON.stringify(__msgs.filter(m => m.cmd === 'askClaude').pop()));
+
+    send({ type: 'askState', running: false, ok: true, quiet: true });
+    send({ type: 'sessionOwner', owner: { pid: 1, where: 'vscode', busy: true, status: 'busy' } });
+    ok('ownerBanner', document.querySelector('#owner').classList.contains('show') && document.querySelector('#owner span').textContent);
+    const before = __msgs.filter(m => m.cmd === 'askClaude').length;
+    p.value = 'otra cosa';
+    p.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    ok('busyBlocksSend', __msgs.filter(m => m.cmd === 'askClaude').length === before && openNode && openNode.kind === 'busy');
+    ok('busyChoices', [...document.querySelectorAll('#pbody .actions .btn')].map(b => b.textContent));
+    [...document.querySelectorAll('#pbody .actions .btn')].find(b => b.textContent.includes('copia')).click();
+    ok('forkSends', JSON.stringify(__msgs.filter(m => m.cmd === 'askClaude').pop()));
+    send({ type: 'askState', running: false, ok: true, quiet: true });
+    send({ type: 'sessionOwner', owner: null });
+    ok('ownerCleared', !document.querySelector('#owner').classList.contains('show'));
 
     document.querySelector('#more').click();
     ok('menuOpen', document.querySelector('#menu').classList.contains('open'));
@@ -90,8 +106,22 @@ setTimeout(() => {
   } catch (e) { __errors.push('step: ' + e.message + ' ' + (e.stack || '').split('\\n')[1]); }
   setTimeout(() => {
     try { ok('quickQuestion', sign && sign.kind); } catch (e) { __errors.push('quick: ' + e.message); }
-    R.errors = __errors;
-    const pre = document.createElement('pre'); pre.id = 'smoke'; pre.textContent = JSON.stringify(R); document.body.append(pre);
+    // pregunta pendiente que solo se ve en el transcript: cartel/globo, sin tarjeta con el JSON
+    send({ type: 'session', file: '/tmp/z.jsonl', title: 'Confirmación', pinned: false });
+    send({ type: 'batch', initial: true, events: [
+      { type: 'viewer_prompt', prompt: 'pídeme confirmación', _ts: Date.now() - 2000 },
+      { type: 'assistant', parent_tool_use_id: null, _ts: Date.now() - 1000, message: { id: 'm3', content: [{ type: 'tool_use', id: 'q1', name: 'AskUserQuestion', input: { questions: [{ question: '¿Sigo con la prueba?', header: 'Prueba', options: [{ label: 'Sí' }, { label: 'No' }] }] } }] } },
+    ] });
+    setTimeout(() => {
+      try {
+        draw(performance.now());
+        ok('waitingSign', sign && sign.kind);
+        ok('questionSummary', S.nodes.get('q1').summary);
+        ok('noToolCard', S.nodes.get('root').busy === false);
+      } catch (e) { __errors.push('waiting: ' + e.message); }
+      R.errors = __errors;
+      const pre = document.createElement('pre'); pre.id = 'smoke'; pre.textContent = JSON.stringify(R); document.body.append(pre);
+    }, 600);
   }, 800);
 }, 800);
 </script>`;

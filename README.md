@@ -48,18 +48,18 @@ The **🗂️ ‹current chat› ▾** button opens the list of chats for the pr
 
 ### 3. Talk to Claude from the viewer
 The bottom bar has two ways to send a message:
-- **💬 Chat** copies your message and opens the Claude Code chat, where you paste it.
-- **⚡ Here** (or just **Enter**) continues the **same** chat the viewer is showing, so you watch the robots work live. **Shift+Enter** adds a new line. While Claude answers, the button turns into **■ Stop**.
-  - Claude keeps the full context, so you can keep answering with ⚡ Here.
+- The **send button** (paper-plane icon, or just **Enter**) continues the **same** chat the viewer is showing, so you watch the robots work live. **Shift+Enter** adds a new line. While Claude answers, the button turns into a **■ stop** button.
+  - Claude keeps the full context, so you can keep answering with the send button.
+  - If that chat is also open in the Claude Code panel (or a terminal), a banner says so. Sending then lets you choose: **send it in Claude Code** (copies it and focuses its input) or **continue here in a copy** (`--fork-session`, same context, the original stays untouched). Two processes on one chat would step on each other.
   - Its full replies appear in **💬 Conversation**, the conversation window with the whole chat history.
-  - The Claude Code chat panel in VS Code doesn't show messages sent with ⚡ Here, so read them in 💬 Conversation.
+  - The Claude Code chat panel in VS Code doesn't show messages sent with the send button, so read them in 💬 Conversation.
 - **Attachments.** Paste images (Cmd/Ctrl+V), drag files onto the viewer (from the VS Code explorer, hold **Shift** while dropping) or use **📎**. You see thumbnails with ✕ before sending, and the attachments show up in 💬 Conversation. PNG/JPEG/GIF/WebP images up to 5 MB are sent as images; other files are sent by path (folders outside the workspace are added with `--add-dir`).
 - **Mode** (selector next to the text box, setting `agentViewer.mode`):
   - **📝 Manual**: Claude only plans. When you approve its plan, it continues with approval.
   - **✋ With approval** (default): every edit or command is asked first.
   - **🚀 Auto**: Claude edits and runs commands without asking (only its own questions still reach you).
 - **Approvals with the robot.** When Claude needs permission, the robot that asks raises two clickable signs, **✓ Yes** and **✗ No**, with a bubble saying what it wants to do ("Apply this change to sale.py?", "Run this command? …"). Click the robot to see the diff, command or plan, with **Yes**, **Yes, don't ask again** and **No**. Several requests queue up with a counter. Claude's multiple-choice questions show their options as buttons. If the viewer isn't visible, the request also arrives as a VS Code notification.
-- When Claude's last message ends with a question, the robot shows **Yes / No** signs that answer "Sí, adelante." / "No, déjalo así." with ⚡ Here.
+- When Claude's last message ends with a question, the robot shows **Yes / No** signs that answer "Sí, adelante." / "No, déjalo así." with the send button.
 
 The **💬 New chat** item in the **⋯** menu opens a new Claude Code chat.
 
@@ -72,7 +72,7 @@ Open it from the **chat-bubble icon** in the activity bar, or with **⋯ → �
 - **Agents & automations.** Subagents, skills (`/` commands), hooks, MCP servers, plugins and background agents. Click an item to open its definition.
 - **Usage & limits.**
   - Spend today, over 7 days and over 30 days, by project and by model. These are API-equivalent estimates: Pro/Max plans aren't billed this way.
-  - Your **plan limits** (5-hour window and weekly) appear after you use ⚡ Here once, because Claude Code only reports them while it answers.
+  - Your **plan limits** (5-hour window and weekly) appear after you send a message from the viewer once, because Claude Code only reports them while it answers.
 - Claude.ai **web** projects, chats and artifacts live in the cloud and aren't available locally, so they are not shown.
 
 ### 5. Odoo tools (only in Odoo projects)
@@ -150,7 +150,7 @@ claude plugin install odoo-kit@odoo-claude-tools
 ### Settings
 | Setting | Default | |
 |---|---|---|
-| `agentViewer.mode` | `approve` | What Claude may do with ⚡ Here: `manual` (plan), `approve` (asks for each edit/command), `auto` (no questions) |
+| `agentViewer.mode` | `approve` | What Claude may do with the send button: `manual` (plan), `approve` (asks for each edit/command), `auto` (no questions) |
 | `odooKit.serverUrl` | empty | Odoo server for 🗄️ Databases (empty = Claude connection or `.conf`) |
 | `odooKit.checkOnSave` | `true` | Check Odoo files on open/save |
 | `odooKit.pythonPath` | `python3` | Python for the checks and the map |
@@ -198,18 +198,18 @@ El botón **🗂️ ‹chat actual› ▾** abre la lista de chats del proyecto,
 
 ### 3. Hablar con Claude desde el visor
 La barra de abajo tiene dos formas de enviar un mensaje:
-- **💬 Chat** copia tu mensaje y abre el chat de Claude Code, donde lo pegas.
-- **⚡ Aquí** (o simplemente **Enter**) continúa **el mismo** chat que muestra el visor, y ves a los robots trabajar en vivo. **Shift+Enter** hace un salto de línea. Mientras Claude responde, el botón pasa a **■ Detener**.
-  - Claude conserva todo el contexto, así que puedes seguir respondiendo con ⚡ Aquí.
+- El **botón de enviar** (icono de avión de papel, o simplemente **Enter**) continúa **el mismo** chat que muestra el visor, y ves a los robots trabajar en vivo. **Shift+Enter** hace un salto de línea. Mientras Claude responde, el botón pasa a **■ detener**.
+  - Claude conserva todo el contexto, así que puedes seguir respondiendo con el botón de enviar.
+  - Si ese chat también está abierto en el panel de Claude Code (o en una terminal), un aviso lo indica. Al enviar puedes elegir: **enviarlo en Claude Code** (lo copia y enfoca su cuadro de texto) o **seguir aquí en una copia** (`--fork-session`, mismo contexto, el original queda intacto). Dos procesos sobre el mismo chat se pisan.
   - Sus respuestas completas salen en **💬 Conversación**, la ventana con todo el historial del chat.
-  - El chat de Claude Code en VS Code no muestra los mensajes enviados con ⚡ Aquí, así que léelos en 💬 Conversación.
+  - El chat de Claude Code en VS Code no muestra los mensajes enviados con el botón de enviar, así que léelos en 💬 Conversación.
 - **Adjuntos.** Pega imágenes (Cmd/Ctrl+V), arrastra archivos al visor (desde el explorador de VS Code, mantén **Shift** al soltar) o usa **📎**. Antes de enviar ves las miniaturas con ✕, y los adjuntos aparecen en 💬 Conversación. Las imágenes PNG/JPEG/GIF/WebP de hasta 5 MB se envían como imagen; el resto de archivos se envía por su ruta (las carpetas fuera del workspace se añaden con `--add-dir`).
 - **Modo** (selector junto al cuadro de texto, ajuste `agentViewer.mode`):
   - **📝 Manual**: Claude solo planifica. Cuando apruebas su plan, sigue con aprobación.
   - **✋ Con aprobación** (por defecto): cada edición o comando te lo pregunta antes.
   - **🚀 Auto**: Claude edita y ejecuta comandos sin preguntar (solo te llegan sus propias preguntas).
 - **Aprobaciones con el robot.** Cuando Claude necesita permiso, el robot que lo pide levanta dos carteles clicables, **✓ Sí** y **✗ No**, con un globo que dice qué quiere hacer ("¿Aplico este cambio en sale.py?", "¿Ejecuto este comando? …"). Haz clic en el robot para ver el diff, el comando o el plan, con **Sí**, **Sí, no volver a preguntar** y **No**. Si hay varios pedidos, van en cola con un contador. Las preguntas de opción múltiple de Claude muestran sus opciones como botones. Si el visor no está a la vista, el pedido también llega como notificación de VS Code.
-- Cuando el último mensaje de Claude termina en pregunta, el robot muestra los carteles **Sí / No**, que responden "Sí, adelante." / "No, déjalo así." con ⚡ Aquí.
+- Cuando el último mensaje de Claude termina en pregunta, el robot muestra los carteles **Sí / No**, que responden "Sí, adelante." / "No, déjalo así." con el botón de enviar.
 
 La opción **💬 Nuevo chat** del menú **⋯** abre un chat nuevo de Claude Code.
 
@@ -222,7 +222,7 @@ La opción **💬 Nuevo chat** del menú **⋯** abre un chat nuevo de Claude Co
 - **Agentes y automatizaciones.** Subagentes, skills (comandos `/`), hooks, servidores MCP, plugins y agentes en segundo plano. Haz clic en uno para abrir su definición.
 - **Consumo y límites.**
   - Gasto de hoy, 7 días y 30 días, por proyecto y por modelo. Es una estimación en precio de la API: los planes Pro/Max no se cobran así.
-  - Los **límites de tu plan** (ventana de 5 h y semanal) aparecen después de usar ⚡ Aquí una vez, porque Claude Code solo los informa mientras responde.
+  - Los **límites de tu plan** (ventana de 5 h y semanal) aparecen después de enviar un mensaje desde el visor una vez, porque Claude Code solo los informa mientras responde.
 - Los proyectos, chats y artefactos de **claude.ai (la web)** viven en la nube y no están disponibles en tu equipo, así que no se muestran.
 
 ### 5. Herramientas de Odoo (solo en proyectos Odoo)
@@ -300,7 +300,7 @@ claude plugin install odoo-kit@odoo-claude-tools
 ### Ajustes
 | Ajuste | Por defecto | |
 |---|---|---|
-| `agentViewer.mode` | `approve` | Qué puede hacer Claude con ⚡ Aquí: `manual` (plan), `approve` (pregunta cada edición/comando), `auto` (sin preguntar) |
+| `agentViewer.mode` | `approve` | Qué puede hacer Claude con el botón de enviar: `manual` (plan), `approve` (pregunta cada edición/comando), `auto` (sin preguntar) |
 | `odooKit.serverUrl` | vacío | Servidor de Odoo para 🗄️ Bases (vacío = conexión de Claude o `.conf`) |
 | `odooKit.checkOnSave` | `true` | Revisar los archivos de Odoo al abrir/guardar |
 | `odooKit.pythonPath` | `python3` | Python para la revisión y el mapa |

@@ -41,6 +41,23 @@ function sessionInfo(file) {
   return info;
 }
 
+// ¿Qué otro proceso de Claude Code tiene abierta esta sesión? Claude Code anota cada proceso vivo en
+// ~/.claude/sessions/<pid>.json (sessionId, status busy/idle, entrypoint). Dos procesos escribiendo en la
+// misma sesión la mezclan y el visor se queda esperando una respuesta que no llega.
+function liveOwner(sessionId, exceptPid) {
+  if (!sessionId) return null;
+  const dir = path.join(HOME, 'sessions');
+  let files = []; try { files = fs.readdirSync(dir).filter(f => /^\d+\.json$/.test(f)); } catch (_) { return null; }
+  for (const f of files) {
+    let j; try { j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (_) { continue; }
+    if (!j || j.sessionId !== sessionId || !j.pid || j.pid === exceptPid) continue;
+    try { process.kill(j.pid, 0); } catch (err) { if (err.code === 'ESRCH') continue; }  // el proceso ya no existe
+    const where = j.entrypoint === 'claude-vscode' ? 'vscode' : j.entrypoint === 'cli' ? 'terminal' : (j.entrypoint || 'otro');
+    return { pid: j.pid, where, busy: j.status === 'busy', status: j.status || null };
+  }
+  return null;
+}
+
 function projects() {
   let dirs = []; try { dirs = fs.readdirSync(PROJECTS); } catch (_) { return []; }
   const out = [];
@@ -187,9 +204,9 @@ class UsageTree {
       const lim = this.state.get('agentViewer.limits');
       if (lim && lim.windows) {
         const names = { five_hour: 'Ventana de 5 h', seven_day: 'Semanal', seven_day_opus: 'Semanal (Opus)' };
-        out.push(item('Límites del plan', `actualizado ${ago(lim.at)}`, 'dashboard', 'Se actualizan cada vez que le escribes a Claude desde el visor (⚡ Aquí).',
+        out.push(item('Límites del plan', `actualizado ${ago(lim.at)}`, 'dashboard', 'Se actualizan cada vez que le escribes a Claude desde el visor.',
           Object.entries(lim.windows).map(([k, w]) => item(names[k] || k, `${Math.round((w.utilization || 0) * 100)}% usado${w.resetsAt ? ' · se reinicia ' + new Date(w.resetsAt * 1000).toLocaleString() : ''}`, (w.utilization || 0) > .8 ? 'warning' : 'pass'))));
-      } else out.push(item('Límites del plan', 'sin datos todavía', 'dashboard', 'Claude Code solo informa los límites mientras responde. Escríbele desde el visor con ⚡ Aquí y aparecerán aquí.'));
+      } else out.push(item('Límites del plan', 'sin datos todavía', 'dashboard', 'Claude Code solo informa los límites mientras responde. Escríbele desde el visor y aparecerán aquí.'));
       return out;
     }
     return e.kids || [];
@@ -289,9 +306,15 @@ function activate(context, viewer, claudeBinary) {
     viewer.post({ type: 'mode', mode });
   }
 
-  // ⚡ Aquí: continúa la sesión que muestra el visor; los permisos se aprueban con los carteles del robot
-  function askHere(msg, sessionFile) {
+  // Botón de enviar del visor: continúa la sesión que muestra el visor; los permisos se aprueban con los carteles del robot
+  function askHere(msg, sessionFile, opts = {}) {
     if (asking) return vscode.window.showWarningMessage('Claude ya está respondiendo un mensaje enviado desde el visor.');
+    const sessionId = sessionFile ? path.basename(sessionFile, '.jsonl') : null;
+    const owner = sessionId && !opts.fork ? liveOwner(sessionId) : null;
+    if (owner) {  // el chat está abierto en Claude Code: no lo tocamos, el visor ofrece alternativas
+      viewer.post({ type: 'sessionBusy', owner, text: msg.text || '', attachments: msg.attachments || [] });
+      return;
+    }
     const bin = claudeBinary();
     if (!bin) return installClaude();
     const wsDir = (((vscode.workspace.workspaceFolders || [])[0] || {}).uri || {}).fsPath;
@@ -299,13 +322,22 @@ function activate(context, viewer, claudeBinary) {
     try { built = buildContent(msg.text, msg.attachments || [], wsDir); }
     catch (err) { return vscode.window.showErrorMessage('No pude preparar los adjuntos: ' + err.message); }
     const mode = currentMode();
-    askingFile = sessionFile || null;
+    // la sesión se reanuda desde su propia carpeta; si no, Claude no la encuentra
+    const info = sessionFile ? sessionInfo(sessionFile) : null;
+    const cwd = info && info.cwd && fs.existsSync(info.cwd) ? info.cwd : wsDir;
+    askingFile = opts.fork ? null : sessionFile || null;
     let lastResult = null;
     const handle = ask({
-      bin, cwd: wsDir, mode: MODES[mode], resume: sessionFile ? path.basename(sessionFile, '.jsonl') : null, addDirs: built.addDirs, content: built.content,
+      bin, cwd, mode: MODES[mode], resume: sessionId, fork: !!opts.fork, addDirs: built.addDirs, content: built.content,
       onEvent: e => {
-        if (e.type === 'system' && e.subtype === 'init' && e.session_id && !askingFile && wsDir)
-          askingFile = path.join(PROJECTS, wsDir.replace(/[^a-zA-Z0-9]/g, '-'), e.session_id + '.jsonl');
+        if (e.type === 'system' && e.subtype === 'init' && e.session_id && !askingFile && cwd) {
+          const file = path.join(sessionFile && opts.fork ? path.dirname(sessionFile) : path.join(PROJECTS, cwd.replace(/[^a-zA-Z0-9]/g, '-')), e.session_id + '.jsonl');
+          askingFile = file;
+          if (opts.fork) {  // el visor pasa a mostrar la copia en cuanto exista el archivo
+            let tries = 0;
+            const t = setInterval(() => { if (fs.existsSync(file) || ++tries > 40) { clearInterval(t); if (fs.existsSync(file)) viewer.openSession(file); } }, 250);
+          }
+        }
         if (e.type === 'rate_limit_event' && e.rate_limit_info) {
           context.globalState.update('agentViewer.limits', { at: Date.now(), windows: e.rate_limit_info.unifiedWindows || { [e.rate_limit_info.rateLimitType || 'actual']: e.rate_limit_info } });
           usage.refresh();
@@ -428,6 +460,12 @@ function activate(context, viewer, claudeBinary) {
       defaultUri: (vscode.workspace.workspaceFolders || [])[0] && vscode.workspace.workspaceFolders[0].uri });
     return describeAttachments((uris || []).map(u => u.fsPath));
   }
+  // Lleva el mensaje al chat de Claude Code que ya tiene abierta la sesión: lo copia y enfoca su cuadro de texto
+  async function sendToClaudeCode(text) {
+    if (text) await vscode.env.clipboard.writeText(text);
+    try { await vscode.commands.executeCommand('claude-vscode.focus'); } catch (_) { await newChat(); }
+    if (text) vscode.window.showInformationMessage(`Tu mensaje está copiado: pégalo en el chat de Claude Code con ${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+V y pulsa Enter.`);
+  }
   function askInChat(text) {
     vscode.env.clipboard.writeText(text).then(() => newChat()).then(() =>
       vscode.window.showInformationMessage(`Mensaje copiado: pégalo en el chat de Claude con ${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+V.`));
@@ -443,10 +481,10 @@ function activate(context, viewer, claudeBinary) {
     vscode.commands.registerCommand('agentViewer.deleteChat', (el, els) =>
       deleteChats((els && els.length ? els : [el]).filter(x => x && x.session).map(x => x.session.file))),
   );
-  return { askHere, stopAsk, respond, askInChat, newChat, installClaude, currentMode, setMode, chatList, deleteChats, resumeFile,
+  return { askHere, stopAsk, respond, askInChat, sendToClaudeCode, liveOwner: id => liveOwner(id, asking && asking.proc && asking.proc.pid), newChat, installClaude, currentMode, setMode, chatList, deleteChats, resumeFile,
            describeAttachments, pickAttachments, isAsking: () => !!asking, askingFile: () => askingFile,
            pendingApprovals: () => [...pending.values()],
            hasClaudeExtension: () => !!vscode.extensions.getExtension('anthropic.claude-code'), refresh: () => { chats.refresh(); usage.refresh(); } };
 }
 
-module.exports = { activate, projects, sessionInfo, buildContent, describe };
+module.exports = { activate, projects, sessionInfo, buildContent, describe, liveOwner };

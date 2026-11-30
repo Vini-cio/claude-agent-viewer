@@ -1,5 +1,5 @@
 'use strict';
-// "⚡ Aquí": habla con Claude Code por su protocolo de control (stream-json por stdin/stdout).
+// Botón de enviar del visor: habla con Claude Code por su protocolo de control (stream-json por stdin/stdout).
 //   claude -p --input-format stream-json --output-format stream-json --verbose
 //          --permission-mode <modo> --permission-prompt-tool stdio [--resume id] [--add-dir ...]
 // Claude pide permiso para cada herramienta con un control_request can_use_tool y espera nuestra
@@ -20,6 +20,7 @@ function ask(opts) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
     '--permission-mode', opts.mode || 'default', '--permission-prompt-tool', 'stdio'];
   if (opts.resume) args.push('--resume', opts.resume);
+  if (opts.resume && opts.fork) args.push('--fork-session');  // copia del chat con un id nuevo
   for (const d of opts.addDirs || []) args.push('--add-dir', d);
   const proc = cp.spawn(opts.bin, args, { cwd: opts.cwd, env: process.env });
   let buf = '', errBuf = '', result = null, closed = false, stdinOpen = true;

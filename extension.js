@@ -135,7 +135,8 @@ async function onMessage(context, m) {
   if (m.cmd === 'guide') openGuide(context);
   if (m.cmd === 'installClaude') claude.installClaude();
   if (m.cmd === 'askClaude' && (m.text || (m.attachments || []).length))
-    m.mode === 'here' ? claude.askHere({ text: m.text, attachments: m.attachments }, watcher && watcher.file) : claude.askInChat(m.text);
+    m.mode === 'here' ? claude.askHere({ text: m.text, attachments: m.attachments }, watcher && watcher.file, { fork: !!m.fork }) : claude.askInChat(m.text);
+  if (m.cmd === 'sendToClaudeCode') claude.sendToClaudeCode(m.text);
   if (m.cmd === 'openFile' && m.path) {
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(m.path));
@@ -164,15 +165,28 @@ function watch(file) {
   post({ type: 'session', file, title: title || path.basename(file, '.jsonl').slice(0, 8), pinned });
   watcher = new SessionWatcher(file, (events, initial) => { post({ type: 'batch', events, initial }); odoo.onEvents(events); });
   post({ type: 'history', items: readConversation(file) });  // conversación completa para la ventana 💬
+  lastOwner = ''; checkOwner();
+}
+
+// Avisa al visor si el chat que muestra está abierto en Claude Code (panel de VS Code o terminal)
+let ownerTimer = null, lastOwner = '';
+function checkOwner() {
+  if (!panel || !claude) return;
+  const id = watcher && watcher.file ? path.basename(watcher.file, '.jsonl') : null;
+  const owner = id && !claude.isAsking() ? claude.liveOwner(id) : null;
+  const key = JSON.stringify(owner);
+  if (key !== lastOwner) { lastOwner = key; post({ type: 'sessionOwner', owner }); }
 }
 
 function stopWatching(all = true) {
   if (watcher) { watcher.dispose(); watcher = null; }
   if (all && followTimer) { clearInterval(followTimer); followTimer = null; }
+  if (all && ownerTimer) { clearInterval(ownerTimer); ownerTimer = null; }
 }
 
 // Si no hay sesión fijada, salta a la sesión que se modificó más recientemente
 function startFollowing() {
+  if (!ownerTimer) ownerTimer = setInterval(checkOwner, 2000);
   if (followTimer) return;
   followTimer = setInterval(() => {
     if (pinned || !panel) return;

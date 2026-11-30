@@ -50,7 +50,6 @@
   body:not(.vs) .askbtn { display: none; }
   .askbtn { padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .askbtn:hover { border-color: var(--root); }
-  .askbtn.here { background: var(--accent); border-color: var(--accent); color: #fff; }
   .askbtn:disabled { opacity: .55; cursor: progress; }
   body.vs #bar { padding: 6px; } body.vs #prompt { min-height: 34px; padding: 7px 10px; }
   #hint .acts { margin-top: 14px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; pointer-events: auto; }
@@ -166,7 +165,18 @@
   .att .x:hover { color: var(--err); }
   .askbtn.icon { padding: 0 10px; font-size: 15px; }
   select.askbtn { padding: 0 6px; max-width: 150px; }
-  .askbtn.here.stop { background: var(--err); border-color: var(--err); }
+  .askbtn.here { width: 42px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+                 background: #1a2644; border-color: #2f4a7a; color: var(--root); transition: background .15s, border-color .15s, color .15s; }
+  .askbtn.here:hover:not(:disabled) { background: #22335c; border-color: var(--root); color: #9fd2ff; }
+  .askbtn.here svg { width: 18px; height: 18px; display: block; }
+  .askbtn.here.stop { background: #3a1418; border-color: #7a2c34; color: #ffb0b0; }
+  .askbtn.here.stop:hover:not(:disabled) { border-color: var(--err); color: #ffd0d0; }
+  #owner { flex-basis: 100%; display: none; align-items: center; gap: 8px; padding: 6px 10px; margin-bottom: 2px; border-radius: 8px;
+           background: #1a2240; border: 1px solid #2f4a7a; color: #b9cdf0; font-size: 12px; }
+  #owner.show { display: flex; } #owner span { flex: 1; } #owner .dotb { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  #owner.busy .dotb { background: var(--tool); animation: pulse 1s infinite; }
+  #owner .btn { padding: 3px 8px; font-size: 11.5px; }
+  .busybox p { margin: 0 0 10px; font-size: 13px; } .busybox .quote { white-space: pre-wrap; max-height: 140px; overflow: auto; }
   #drop { position: fixed; inset: 12px; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
           border: 2px dashed var(--accent); border-radius: 16px; background: rgba(217,119,79,.12); font-size: 18px; font-weight: 700; pointer-events: none; }
   #drop small { font-size: 12px; font-weight: 400; color: var(--muted); }
@@ -218,7 +228,7 @@
   <div class="grow"></div>
   <div class="btns">
     <button class="btn vsonly sess" id="session" title="Tus chats de Claude: abrir, continuar en la terminal o eliminar">🗂️ Chats ▾</button>
-    <button class="btn vsonly" id="chatBtn" title="Conversación completa de este chat (aquí lees las respuestas de ⚡ Aquí)">💬 Conversación</button>
+    <button class="btn vsonly" id="chatBtn" title="Conversación completa de este chat (aquí lees las respuestas de Claude)">💬 Conversación</button>
     <button class="btn odoo odooonly" id="dbBtn" title="Bases de datos de Odoo: crear, duplicar, copia de seguridad, restaurar…">🗄️ Bases</button>
     <span class="seg"><button class="btn on" id="vGraph">Escena</button><button class="btn" id="vTree">Árbol</button></span>
     <span class="menuwrap">
@@ -247,23 +257,23 @@
 
 <div id="ask" title="Clic para ver tu mensaje completo"><span class="who">🧑 Tú</span><div class="q"></div></div>
 <div id="chat"><div class="head"><b>💬 Conversación</b><small id="chatInfo"></small><button class="btn" id="chatClose">✕</button></div>
-  <div id="chatlog"><div class="empty">Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo con ⚡ Aquí y la respuesta completa aparecerá aquí.</div></div></div>
+  <div id="chatlog"><div class="empty">Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo y pulsa enviar: la respuesta completa aparecerá aquí.</div></div></div>
 <div id="toasts"></div>
 <div id="panel"><button class="btn x" id="close">✕</button><div id="pbody"></div></div>
 
 <div id="drop">📎 Suelta aquí para adjuntar<small>Desde el explorador de VS Code, mantén Shift al soltar</small></div>
 <form id="bar">
+  <div id="owner"><i class="dotb"></i><span></span><button type="button" class="btn" id="ownerGo">Ir a Claude Code</button></div>
   <div id="atts"></div>
   <textarea id="prompt" rows="1" placeholder="Pídele algo a Claude… (Enter envía · Shift+Enter, nueva línea)"></textarea>
   <button type="button" class="askbtn icon vsonly" id="attach" title="Adjuntar archivos o imágenes (también puedes pegarlas con Cmd/Ctrl+V o arrastrarlas)">📎</button>
-  <select class="askbtn vsonly" id="mode" title="Qué puede hacer Claude con ⚡ Aquí">
+  <select class="askbtn vsonly" id="mode" title="Qué puede hacer Claude cuando le envías un mensaje">
     <option value="manual" title="Claude solo planifica; cuando apruebas el plan, sigue con aprobación">📝 Manual</option>
     <option value="approve" title="Cada edición o comando te lo pregunta el robot con ✓ Sí / ✗ No">✋ Con aprobación</option>
     <option value="auto" title="Claude edita y ejecuta sin preguntar">🚀 Auto</option>
   </select>
   <button id="run">Ejecutar</button>
-  <button type="button" class="askbtn" id="askChat" title="Copia el mensaje y abre el chat de Claude Code en VS Code">💬 Chat</button>
-  <button type="button" class="askbtn here" id="askHere" title="Continúa esta sesión aquí mismo (claude --resume): verás a los robots trabajar en vivo">⚡ Aquí</button>
+  <button type="button" class="askbtn here" id="askHere" title="Enviar a Claude (continúa esta sesión aquí mismo y verás a los robots trabajar en vivo)" aria-label="Enviar"></button>
 </form>
 
 <script>
@@ -286,8 +296,8 @@ let pending = [];         // eventos en vivo que llegan mientras se repite una e
 const odooInfo = new Map();     // tool_use_id de una edición de Claude → {module, category, icon, label, update, file}
 const odooFileProblems = new Map(); // archivo → avisos de la última revisión
 let camTarget = null;           // doble clic en un robot: la cámara se acerca a él
-let approvals = [];             // pedidos de permiso de Claude pendientes (⚡ Aquí), en orden de llegada
-let asking = false;             // Claude está respondiendo un mensaje enviado con ⚡ Aquí
+let approvals = [];             // pedidos de permiso de Claude pendientes (botón de enviar), en orden de llegada
+let asking = false;             // Claude está respondiendo un mensaje enviado desde el visor
 let atts = [];                  // adjuntos del próximo mensaje
 
 // Quita bloques que el editor agrega al mensaje (selección, archivo abierto, recordatorios)
@@ -320,8 +330,12 @@ function resetState(prompt, t0) {
 // ======================================================================
 // Eventos de Claude Code (stream-json) → modelo
 // ======================================================================
+// Herramientas que esperan al usuario: no son trabajo del robot, se muestran como cartel y globo, no como tarjeta
+const WAITS_FOR_USER = new Set(['AskUserQuestion', 'ExitPlanMode']);
 function summarize(input) {
   if (!input) return '';
+  if (Array.isArray(input.questions)) return ((input.questions[0] || {}).question || 'Pregunta').replace(/\s+/g, ' ');
+  if (typeof input.plan === 'string') return 'Plan: ' + input.plan.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim();
   const v = input.description || input.command || input.file_path || input.pattern || input.path
          || input.url || input.query || input.prompt;
   return String(v != null ? v : JSON.stringify(input)).replace(/\s+/g, ' ');
@@ -543,7 +557,8 @@ function autoFit(k) {
   for (const id of S.order) {
     const a = S.nodes.get(id), s = a.scale;
     x0 = Math.min(x0, a.tx - 200 * s); x1 = Math.max(x1, a.tx + 340 * s);
-    y0 = Math.min(y0, a.ty - (sign && sign.owner === a ? 215 : 175) * s);  // sitio para los carteles y1 = Math.max(y1, a.ty + ((a.id === 'root' && S.odooPill) ? 195 : 150) * s);
+    y0 = Math.min(y0, a.ty - (sign && sign.owner === a ? 215 : 175) * s);  // sitio para los carteles
+    y1 = Math.max(y1, a.ty + ((a.id === 'root' && S.odooPill) ? 195 : 150) * s);
   }
   const top = uiTop, bottom = (tl ? tl.h : 0) + barSpace + 10, panelW = (openNode && W > 900) ? 440 : 0;
   const s = Math.max(.25, Math.min(1.2, (W - panelW - chatW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
@@ -826,7 +841,7 @@ function drawLabels(g, a, now) {
 
 // ---------- Herramientas en curso: tarjetas que salen de la mano del robot ----------
 function drawCards(g, a, now) {
-  const sc = scl(a), running = a.toolIds.map(id => S.nodes.get(id)).filter(t => t && t.status === 'run');
+  const sc = scl(a), running = a.toolIds.map(id => S.nodes.get(id)).filter(t => t && t.status === 'run' && !WAITS_FOR_USER.has(t.name));
   a.busy = running.length > 0;
   const shown = running.slice(-5), bob = Math.sin(now / 170 + a.phase) * 3;
   const hx = a.x + 30 * sc, hy = a.y - 22 * sc + bob;
@@ -923,6 +938,11 @@ function signState() {
   if (!VS || !S || replayTimer) return null;
   const r = approvals[0];
   if (r) return { owner: approvalOwner(), req: r, kind: r.tool === 'AskUserQuestion' ? 'question' : 'approval' };
+  // pregunta o plan pendiente que el visor solo ve en el transcript (se responde en Claude Code): solo el globo
+  for (const id of S.order) {
+    const a = S.nodes.get(id), t = a.toolIds.map(x => S.nodes.get(x)).find(x => x && x.status === 'run' && WAITS_FOR_USER.has(x.name));
+    if (t) return { owner: a, kind: 'waiting', req: { tool: t.name, input: t.input || {} } };
+  }
   if (quickQuestion()) return { owner: S.nodes.get('root'), kind: 'quick' };
   return null;
 }
@@ -935,7 +955,7 @@ function quickQuestion() {
   return !!t && /\?$/.test(t.trim().replace(/[\s*_`)\]"'»”]+$/, ''));
 }
 function drawSigns(g, now) {
-  if (!sign || !sign.owner) return;
+  if (!sign || !sign.owner || sign.kind === 'waiting') return;
   const a = sign.owner, sc = scl(a), oy = a.y + ((a.fl || 0) - 8) * sc, wob = Math.sin(now / 260) * 2, h = 34;
   const boards = sign.kind === 'question'
     ? [{ x: 0, y: -122, w: 128, text: '💬 Responder', col: COL.root, act: 'open' }]
@@ -1287,7 +1307,7 @@ cv.addEventListener('pointerup', e => {
       else if (n.act === 'open') openApproval();
       else respondApproval(n.req, n.act === 'yes' ? 'yes' : 'no');
     }
-    else if (n && n.kind === 'agent' && sign && sign.kind !== 'quick' && sign.owner === n) openApproval();
+    else if (n && n.kind === 'agent' && sign && (sign.kind === 'question' || sign.kind === 'approval') && sign.owner === n) openApproval();
     else if (n && n.kind === 'action') { VS && VS.postMessage({ cmd: 'odooRun', action: n.action, modules: n.modules }); toast('▶️', `${n.label}: ${n.modules.join(', ')}`); }
     else if (n && n.kind === 'odooTurn') openPanel(S.nodes.get('root'));
     else n ? openPanel(n) : closePanel();
@@ -1500,7 +1520,7 @@ $('#bar').onsubmit = e => {
   };
   es.onerror = () => stopAll();  // evita que EventSource se reconecte y relance el prompt
 };
-// Enter envía (con ⚡ Aquí en VS Code); Shift+Enter hace un salto de línea; no interrumpe a un IME que está componiendo
+// Enter envía (en VS Code); Shift+Enter hace un salto de línea; no interrumpe a un IME que está componiendo
 $('#prompt').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
   e.preventDefault();
@@ -1607,7 +1627,7 @@ function chatAdd(role, text, ts, files, images) {
 }
 function chatReset() {
   chatSeen.clear();
-  $('#chatlog').replaceChildren(el('div', 'empty', 'Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo con ⚡ Aquí y la respuesta completa aparecerá aquí.'));
+  $('#chatlog').replaceChildren(el('div', 'empty', 'Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo y pulsa enviar: la respuesta completa aparecerá aquí.'));
   const t = el('div', 'typing'); t.innerHTML = '<i></i><i></i><i></i> Claude está escribiendo…'; $('#chatlog').append(t);
   $('#chatInfo').textContent = '';
 }
@@ -1758,6 +1778,12 @@ if (VS) {
       }
     }
     if (m.type === 'limits') showLimits(m.windows);
+    if (m.type === 'sessionOwner') setOwner(m.owner);
+    if (m.type === 'sessionBusy') {  // se abrió en Claude Code justo antes de enviar: deshacer y preguntar
+      setAsking(false);
+      const us = $('#chatlog').querySelectorAll('.msg.user'); if (us.length) us[us.length - 1].remove();
+      setOwner(m.owner); showBusyChoice(m.owner, m.text, m.attachments || []);
+    }
   });
   VS.postMessage({ cmd: 'ready' });
 }
@@ -1773,27 +1799,69 @@ function askClaude(mode) {
   if (!text && !(mode === 'here' && atts.length)) return $('#prompt').focus();
   if (mode === 'here' && asking) return;
   const sent = mode === 'here' ? atts.map(a => ({ kind: a.kind, name: a.name, mime: a.mime, data: a.data, path: a.path })) : [];
+  if (mode === 'here' && sessOwner) return showBusyChoice(sessOwner, text, sent);  // el chat está abierto en Claude Code
   VS.postMessage({ cmd: 'askClaude', text, mode, attachments: sent });
   if (mode === 'here') {
     toggleChat(true); chatAdd('user', text || 'Mira lo que te adjunto.', null, atts.slice());
     toast('⚡', 'Enviado: Claude continúa este mismo chat; su respuesta completa aparece en 💬 Conversación.');
     atts = []; renderAtts(); setAsking(true);
-  } else if (atts.length) toast('📎', 'Los adjuntos solo se envían con ⚡ Aquí.');
+  } else if (atts.length) toast('📎', 'Los adjuntos solo se envían con el botón de enviar.');
   $('#prompt').value = ''; growPrompt();
 }
+// ---------- El chat está abierto en Claude Code (panel de VS Code o terminal) ----------
+// Dos procesos sobre la misma sesión la mezclan y la respuesta no llega: o se escribe allí, o se sigue aquí en una copia.
+let sessOwner = null;
+const ownerWhere = o => o.where === 'vscode' ? 'el panel de Claude Code' : o.where === 'terminal' ? 'una terminal' : 'otra ventana de Claude Code';
+function setOwner(o) {
+  sessOwner = o || null;
+  const box = $('#owner');
+  box.classList.toggle('show', !!o); box.classList.toggle('busy', !!(o && o.busy));
+  if (o) box.querySelector('span').textContent = `Este chat está abierto en ${ownerWhere(o)}${o.busy ? ' y Claude está trabajando' : ''}. Escríbele allí, o envía aquí para seguir en una copia.`;
+  $('#ownerGo').style.display = o && o.where === 'vscode' ? '' : 'none';
+  $('#prompt').placeholder = o ? 'Este chat está abierto en Claude Code: lo que envíes aquí sigue en una copia' : 'Pídele algo a Claude… (Enter envía · Shift+Enter, nueva línea)';
+}
+function showBusyChoice(o, text, sent) {
+  openNode = { kind: 'busy' };
+  const b = $('#pbody'); b.replaceChildren(el('h2', null, '🔒 Este chat ya está abierto'));
+  const box = el('div', 'busybox');
+  box.append(el('p', null, `Lo tienes abierto en ${ownerWhere(o)}${o.busy ? ', y Claude está trabajando ahí ahora mismo' : ''}. Si el visor también le escribe, los dos se pisan y la respuesta no llega.`));
+  if (text) { box.append(el('h3', null, 'Tu mensaje')); box.append(el('div', 'txt quote', text)); }
+  const acts = el('div', 'actions big');
+  const done = () => { $('#prompt').value = ''; growPrompt(); atts = []; renderAtts(); closePanel(); };
+  if (o.where === 'vscode') acts.append(button('➜ Enviarlo en Claude Code', () => { VS.postMessage({ cmd: 'sendToClaudeCode', text }); done(); }));
+  const fork = button('⑂ Seguir aquí en una copia', () => {
+    VS.postMessage({ cmd: 'askClaude', text, mode: 'here', attachments: sent, fork: true });
+    toggleChat(true); chatAdd('user', text || 'Mira lo que te adjunto.', null, atts.slice());
+    toast('⑂', 'Claude sigue en una copia de este chat con todo el contexto; el original queda intacto en Claude Code.');
+    done(); setAsking(true);
+  });
+  fork.classList.add('yes');
+  acts.append(fork, button('Cancelar', closePanel));
+  box.append(acts);
+  box.append(el('div', 'sub', o.where === 'vscode' ? '“Enviarlo en Claude Code” copia el mensaje y te lleva a su cuadro de texto: pégalo y pulsa Enter.' : 'Cierra Claude en esa terminal si quieres seguir este mismo chat aquí.'));
+  b.append(box);
+  $('#panel').classList.add('open');
+}
+
 // Respuesta rápida de los carteles (Claude terminó con una pregunta)
 function sendQuick(text) {
   if (!VS || asking) return;
+  if (sessOwner) return showBusyChoice(sessOwner, text, []);
   if (S) S.quickDone = true;
   VS.postMessage({ cmd: 'askClaude', text, mode: 'here', attachments: [] });
   toggleChat(true); chatAdd('user', text, null); setAsking(true);
 }
+const ICON_SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>';
+const ICON_STOP = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+const ICON_WAIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur=".9s" repeatCount="indefinite"/></path></svg>';
+$('#askHere').innerHTML = ICON_SEND;
 function setAsking(on) {
   asking = on;
   const b = $('#askHere');
   b.disabled = false; b.classList.toggle('stop', on);
-  b.textContent = on ? '■ Detener' : '⚡ Aquí';
-  b.title = on ? 'Detener la respuesta de Claude' : 'Continúa esta sesión aquí mismo (claude --resume): verás a los robots trabajar en vivo';
+  b.innerHTML = on ? ICON_STOP : ICON_SEND;
+  b.title = on ? 'Detener la respuesta de Claude' : 'Enviar a Claude (continúa esta sesión aquí mismo y verás a los robots trabajar en vivo)';
+  b.setAttribute('aria-label', on ? 'Detener' : 'Enviar');
   document.body.classList.toggle('asking', on);
 }
 let sessPinned = false, viewingFile = null;
@@ -2050,10 +2118,10 @@ function showLimits(w) {
   $('#limits').innerHTML = '⏱ ' + Object.entries(w || {}).map(([k, v]) => { const p = Math.round((v.utilization || 0) * 100); return `${names[k] || k} <b class="${p > 80 ? 'hot' : ''}">${p}%</b>`; }).join(' · ');
 }
 if (VS) {
-  $('#askChat').onclick = () => askClaude('chat');
+  $('#ownerGo').onclick = () => VS.postMessage({ cmd: 'sendToClaudeCode', text: '' });
   $('#askHere').onclick = () => {
     if (!asking) return askClaude('here');
-    VS.postMessage({ cmd: 'stopAsk' }); $('#askHere').textContent = '⏳ Deteniendo…'; $('#askHere').disabled = true;
+    VS.postMessage({ cmd: 'stopAsk' }); $('#askHere').innerHTML = ICON_WAIT; $('#askHere').title = 'Deteniendo…'; $('#askHere').disabled = true;
   };
   $('#attach').onclick = () => VS.postMessage({ cmd: 'pickAttach' });
   $('#mode').onchange = () => {

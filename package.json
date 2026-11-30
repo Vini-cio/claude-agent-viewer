@@ -2,7 +2,7 @@
   "name": "claude-agent-viewer",
   "displayName": "Agent Viewer for Claude Code + Odoo",
   "description": "Watch Claude Code work as animated robots, talk to Claude, browse chats, usage & limits — plus Odoo tools: module checks with quick fixes, test runner, OCA helper, module map. | Mira a Claude Code trabajar como robots animados, habla con Claude, ve tus chats, consumo y límites — más herramientas de Odoo.",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -502,7 +502,7 @@
             "✋ Con aprobación: cada edición o comando te lo pregunta el robot con los carteles ✓ Sí / ✗ No.",
             "🚀 Auto: Claude edita y ejecuta sin preguntar (la extensión aprueba todo salvo sus preguntas)."
           ],
-          "description": "Qué puede hacer Claude cuando le escribes desde el visor con ⚡ Aquí. También se cambia con el selector junto al cuadro de texto."
+          "description": "Qué puede hacer Claude cuando le escribes desde el visor. También se cambia con el selector junto al cuadro de texto."
         }
       }
     },
