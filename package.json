@@ -1,8 +1,8 @@
 {
   "name": "claude-agent-viewer",
   "displayName": "Claude Agent Viewer",
-  "description": "Watch Claude Code work, live: each agent is an animated robot, tool calls pop out as cards, subagents report back, plus a video-style timeline. Reads your local Claude Code sessions.",
-  "version": "0.3.0",
+  "description": "Watch Claude Code work, live: each agent is an animated robot, tool calls pop out as cards, subagents report back, plus a video-style timeline. In Odoo projects it also flags module mistakes as you save and installs the odoo-kit plugin for Claude Code.",
+  "version": "0.4.0",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -14,6 +14,7 @@
   },
   "categories": [
     "Visualization",
+    "Linters",
     "Other"
   ],
   "keywords": [
@@ -21,11 +22,14 @@
     "claude code",
     "agents",
     "subagents",
-    "visualization"
+    "visualization",
+    "odoo",
+    "oca"
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "workspaceContains:**/__manifest__.py"
   ],
   "contributes": {
     "commands": [
@@ -39,8 +43,52 @@
         "command": "claudeAgentViewer.pickSession",
         "title": "Elegir sesión",
         "category": "Claude Agent Viewer"
+      },
+      {
+        "command": "odooKit.checkModule",
+        "title": "Odoo: revisar módulo completo",
+        "category": "Claude Agent Viewer"
+      },
+      {
+        "command": "odooKit.installClaudePlugin",
+        "title": "Odoo: instalar el plugin odoo-kit en Claude Code",
+        "category": "Claude Agent Viewer"
       }
-    ]
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "odooKit.checkModule",
+          "when": "claudeAgentViewer.odoo"
+        },
+        {
+          "command": "odooKit.installClaudePlugin",
+          "when": "claudeAgentViewer.odoo"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "odooKit.checkModule",
+          "when": "claudeAgentViewer.odoo && explorerResourceIsFolder",
+          "group": "7_modification"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Claude Agent Viewer",
+      "properties": {
+        "odooKit.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Odoo: revisar los .py, .xml e ir.model.access.csv de los módulos al abrirlos y al guardarlos (solo en proyectos Odoo)."
+        },
+        "odooKit.pythonPath": {
+          "type": "string",
+          "default": "python3",
+          "description": "Odoo: Python 3 que ejecuta el revisor. Si pylint-odoo está instalado en ese Python, también se usan sus reglas."
+        }
+      }
+    }
   },
   "icon": "images/icon.png",
   "galleryBanner": {

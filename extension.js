@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { SessionWatcher, projectDirFor, listSessions, describeSession } = require('./watcher');
+const odoo = require('./odoo');  // herramientas de Odoo (solo en workspaces con módulos de Odoo)
 
 let panel = null;     // la pestaña del visor
 let watcher = null;   // sesión que se está escuchando
@@ -21,6 +22,7 @@ function activate(context) {
   item.command = 'claudeAgentViewer.open';
   item.show();
   context.subscriptions.push(item, { dispose: stopWatching });
+  odoo.activate(context).catch(err => console.error('[claude-agent-viewer] odoo', err));
 }
 
 function deactivate() { stopWatching(); }

@@ -4,3 +4,6 @@
 server.py
 images/icon.html
 images/icon-512.png
+.claude-plugin/**
+plugins/**
+!plugins/odoo-kit/scripts/check_odoo.py

@@ -50,6 +50,42 @@ The extension opens the viewer in an editor tab and **listens to your existing C
 
 Claude Code writes each session to `~/.claude/projects/<project>/<session>.jsonl` and each subagent to `<session>/subagents/agent-<id>.jsonl`. The subagent's `agent-<id>.meta.json` holds `toolUseId`, which is the id of the `Agent` tool call that launched it. `watcher.js` tails those files and turns them into the same events the page already understands. It only reads them and never writes. These files are an internal Claude Code format, so a Claude Code update may require changes here.
 
+## Odoo tools (only in Odoo projects)
+
+When the workspace contains Odoo modules (`__manifest__.py`), the extension also turns on its Odoo tools. In any other project they stay hidden.
+
+**In VS Code:** every `.py`, `.xml` and `ir.model.access.csv` of a module is checked when you open or save it, and problems appear in the **Problems** panel on the exact line:
+
+| File | What it flags |
+|---|---|
+| `*.py` | Syntax errors; a file that is not imported in its `__init__.py`; a folder that is not imported in the module |
+| `__manifest__.py` | Missing `name`, `version`, `license` or `depends`; invalid version; `data`/`demo` files that don't exist |
+| `*.xml` | Malformed XML; duplicate ids in views, menus and actions; `attrs`/`states` in 17+; `<tree>` and `view_mode` `tree` in 18+; a file that is not in the manifest |
+| `ir.model.access.csv` | Header, column count, `model_id:id`, 0/1 permissions, declared in the manifest |
+
+These checks were tested on about 1,800 Odoo 18 files (core and custom modules). They raised 5 warnings, and each one pointed to something real. Commands: **Odoo: revisar módulo completo**, also in the folder context menu, and **Odoo: instalar el plugin odoo-kit en Claude Code**. Settings: `odooKit.checkOnSave` and `odooKit.pythonPath`.
+
+**In Claude Code (plugin `odoo-kit`):** this repo is also a Claude Code plugin marketplace.
+
+```bash
+claude plugin marketplace add Vini-cio/claude-agent-viewer
+claude plugin install odoo-kit@odoo-claude-tools
+```
+
+With the plugin installed, Claude gets:
+
+- **The same checks** right after it edits a file, so it fixes the problem on the spot.
+- **Project context** at session start: Odoo version, where your modules are, and which `.conf` you use. It also warns if a module folder is missing from `addons_path`.
+- **Subagents:**
+  - `odoo-kit:odoo-reviewer`: ORM, performance, security, views and OCA conventions, with `file:line`.
+  - `odoo-kit:odoo-migrator`: version migrations that follow the OCA process.
+  - `odoo-kit:odoo-test-writer`: writes and runs tests.
+- **Skills:**
+  - `/odoo-kit:new-module`: a complete module scaffold.
+  - `/odoo-kit:init`: writes the project's `CLAUDE.md`, without copying any passwords.
+
+The plugin is in [`plugins/odoo-kit/`](plugins/odoo-kit/) and needs only Python 3.8+.
+
 ## Standalone mode (browser + prompt)
 
 ### How it works
@@ -91,6 +127,8 @@ Each run uses your Claude Code account and costs real tokens. The server listens
 **Instalación:** descarga el `.vsix` del [último release](https://github.com/Vini-cio/claude-agent-viewer/releases/latest) y en VS Code ve a Extensiones → **⋯ → Install from VSIX…**. Luego recarga la ventana.
 
 **Extensión de VS Code (recomendada):** abre el visor en una pestaña y escucha tus sesiones de Claude Code (el chat de VS Code o la terminal) leyendo `~/.claude/projects`. Ábrela desde el botón **Agentes** de la barra de estado.
+
+**Herramientas de Odoo:** si el proyecto tiene módulos de Odoo, la extensión revisa al guardar cada `.py`, `.xml` e `ir.model.access.csv` y marca los errores en el panel *Problems*: imports, manifest, `attrs` en 17+, `<tree>` en 18+ y permisos. También instala con un clic el plugin **odoo-kit** para Claude Code (`claude plugin marketplace add Vini-cio/claude-agent-viewer` y `claude plugin install odoo-kit@odoo-claude-tools`), que le da a Claude esas mismas revisiones, subagentes y skills de Odoo.
 
 **Vistas:** escena animada (cada agente es un robot; sus herramientas salen como tarjetas con icono y vuelven a su estante; los subagentes devuelven un sobre ✉️) con línea de tiempo tipo editor de video, o árbol. Puedes repetir la última ejecución como video, guardarla en `.jsonl` y abrirla después.
 

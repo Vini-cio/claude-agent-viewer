@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- Genera images/icon.png: abre en Chrome headless y toma captura de 512×512 con fondo transparente -->
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{display:block}</style></head>
+<body><canvas id="c" width="512" height="512"></canvas>
+<script>
+const g = document.getElementById('c').getContext('2d'), TAU = Math.PI * 2;
+function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+// fondo: cuadrado redondeado con degradado
+rr(16, 16, 480, 480, 104);
+const bg = g.createLinearGradient(16, 16, 496, 496); bg.addColorStop(0, '#3a1f5c'); bg.addColorStop(1, '#070b18');
+g.fillStyle = bg; g.fill();
+g.save(); g.clip();
+const glow = g.createRadialGradient(256, 250, 10, 256, 250, 300); glow.addColorStop(0, 'rgba(195,155,255,.28)'); glow.addColorStop(1, 'transparent');
+g.fillStyle = glow; g.fillRect(0, 0, 512, 512);
+g.fillStyle = 'rgba(160,190,255,.10)';
+for (let x = 48; x < 480; x += 32) for (let y = 48; y < 480; y += 32) g.fillRect(x - 1.5, y - 1.5, 3, 3);
+g.restore();
+g.lineWidth = 3; g.strokeStyle = 'rgba(120,160,255,.35)'; rr(16, 16, 480, 480, 104); g.stroke();
+
+// cables a los subagentes
+function cable(x, y, col) {
+  g.save(); g.strokeStyle = col; g.lineWidth = 7; g.lineCap = 'round'; g.setLineDash([2, 17]);
+  g.beginPath(); g.moveTo(256, 360); g.quadraticCurveTo((256 + x) / 2, 420, x, y + 40); g.stroke(); g.restore();
+}
+cable(110, 318, '#ff8a65'); cable(402, 318, '#3fcf8e');
+
+// mini robot subagente
+function mini(x, y, col) {
+  g.save(); g.translate(x, y);
+  const p = g.createRadialGradient(0, 42, 2, 0, 42, 46); p.addColorStop(0, col + 'aa'); p.addColorStop(1, 'transparent');
+  g.fillStyle = p; g.beginPath(); g.ellipse(0, 42, 46, 14, 0, 0, TAU); g.fill();
+  rr(-30, -26, 60, 48, 16); g.fillStyle = '#e9eefa'; g.fill(); g.lineWidth = 4; g.strokeStyle = col; g.stroke();
+  rr(-21, -17, 42, 30, 10); g.fillStyle = '#0b1020'; g.fill();
+  g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 10;
+  rr(-12, -9, 7, 13, 3); g.fill(); rr(5, -9, 7, 13, 3); g.fill();
+  g.shadowBlur = 0; g.strokeStyle = '#cfd8ee'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -26); g.lineTo(0, -38); g.stroke();
+  g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 14; g.beginPath(); g.arc(0, -42, 6, 0, TAU); g.fill();
+  g.restore();
+}
+mini(110, 300, '#ff8a65'); mini(402, 300, '#3fcf8e');
+
+// robot principal
+g.save(); g.translate(256, 250);
+const col = '#c39bff';
+const pad = g.createRadialGradient(0, 120, 4, 0, 120, 120); pad.addColorStop(0, 'rgba(195,155,255,.7)'); pad.addColorStop(1, 'transparent');
+g.fillStyle = pad; g.beginPath(); g.ellipse(0, 120, 120, 30, 0, 0, TAU); g.fill();
+g.strokeStyle = col; g.lineWidth = 4; g.beginPath(); g.ellipse(0, 120, 78, 19, 0, 0, TAU); g.stroke();
+// propulsor
+const jet = g.createLinearGradient(0, 88, 0, 118); jet.addColorStop(0, '#c39bffee'); jet.addColorStop(1, 'transparent');
+g.fillStyle = jet; g.beginPath(); g.moveTo(-18, 86); g.lineTo(18, 86); g.lineTo(0, 120); g.closePath(); g.fill();
+// cuerpo
+const body = g.createLinearGradient(0, 14, 0, 90); body.addColorStop(0, '#34416a'); body.addColorStop(1, '#171e36');
+rr(-46, 14, 92, 76, 24); g.fillStyle = body; g.fill(); g.lineWidth = 5; g.strokeStyle = col; g.stroke();
+rr(-26, 32, 52, 38, 10); g.fillStyle = '#0b1020'; g.fill();
+g.fillStyle = col; [[-17, 14], [-4, 26], [9, 18]].forEach(([x, h]) => { rr(x, 62 - h, 9, h, 3); g.fill(); });
+// brazo levantado saludando y brazo en reposo
+g.lineCap = 'round'; g.strokeStyle = '#cfd8ee'; g.lineWidth = 12;
+g.beginPath(); g.moveTo(-46, 30); g.lineTo(-64, 62); g.stroke();
+g.beginPath(); g.moveTo(46, 28); g.lineTo(74, -4); g.stroke();
+for (const [x, y] of [[-66, 66], [77, -9]]) { g.fillStyle = '#eef2fb'; g.beginPath(); g.arc(x, y, 10, 0, TAU); g.fill(); g.lineWidth = 3.5; g.strokeStyle = col; g.stroke(); }
+// cabeza
+g.fillStyle = '#8f9bbb'; rr(-14, 0, 28, 16, 5); g.fill();
+for (const s of [-1, 1]) { g.fillStyle = col; g.beginPath(); g.arc(s * 66, -48, 11, 0, TAU); g.fill(); }
+const head = g.createLinearGradient(0, -100, 0, 4); head.addColorStop(0, '#f6f8fe'); head.addColorStop(1, '#cdd6ea');
+rr(-62, -100, 124, 102, 34); g.fillStyle = head; g.fill(); g.lineWidth = 5; g.strokeStyle = col; g.stroke();
+rr(-47, -85, 94, 70, 22); g.fillStyle = '#0b1020'; g.fill();
+g.fillStyle = 'rgba(255,255,255,.08)'; g.beginPath(); g.moveTo(-40, -82); g.lineTo(-6, -82); g.lineTo(-28, -20); g.lineTo(-42, -20); g.closePath(); g.fill();
+// ojos y sonrisa
+g.fillStyle = col; g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = 18;
+rr(-27, -66, 15, 26, 7); g.fill(); rr(12, -66, 15, 26, 7); g.fill();
+g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.arc(0, -40, 12, Math.PI * .2, Math.PI * .8); g.stroke();
+g.shadowBlur = 0; g.fillStyle = '#ff8fb1'; g.globalAlpha = .5;
+for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 34, -32, 7, 4, 0, 0, TAU); g.fill(); }
+g.globalAlpha = 1;
+// antena
+g.strokeStyle = '#cfd8ee'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, -100); g.lineTo(0, -124); g.stroke();
+g.fillStyle = '#ffffff'; g.shadowColor = col; g.shadowBlur = 30; g.beginPath(); g.arc(0, -132, 12, 0, TAU); g.fill();
+g.restore();
+</script></body></html>

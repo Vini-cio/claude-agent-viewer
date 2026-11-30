@@ -1,0 +1,16 @@
+{
+  "name": "odoo-kit",
+  "version": "0.1.0",
+  "description": "Claude Code para Odoo: revisión automática de cada archivo editado, subagentes (revisor, migrador, tests) y skills para crear módulos y el CLAUDE.md del proyecto.",
+  "author": {
+    "name": "Vini-cio"
+  },
+  "homepage": "https://github.com/Vini-cio/claude-agent-viewer",
+  "repository": "https://github.com/Vini-cio/claude-agent-viewer",
+  "license": "MIT",
+  "keywords": [
+    "odoo",
+    "oca",
+    "erp"
+  ]
+}

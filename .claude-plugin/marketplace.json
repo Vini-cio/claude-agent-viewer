@@ -1,0 +1,14 @@
+{
+  "name": "odoo-claude-tools",
+  "description": "Herramientas para trabajar con Claude Code en proyectos Odoo",
+  "owner": {
+    "name": "Vini-cio"
+  },
+  "plugins": [
+    {
+      "name": "odoo-kit",
+      "source": "./plugins/odoo-kit",
+      "description": "Revisa automáticamente lo que Claude edita en módulos Odoo (imports, manifest, attrs, <list>, seguridad) y trae subagentes revisor, migrador y de tests, más skills para crear módulos y el CLAUDE.md del proyecto."
+    }
+  ]
+}
