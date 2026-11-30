@@ -433,9 +433,14 @@ function placeKids(a, dir, depth) {
   const kids = a.children.map(id => S.nodes.get(id)), n = kids.length;
   kids.forEach((k, i) => {
     let ang, R;
-    if (depth === 0) { ang = i * TAU / n; R = Math.max(470, n * 120); }
+    if (depth === 0) {
+      // arco superior: de la izquierda (un poco abajo) a la derecha (un poco abajo), pasando por arriba
+      const a0 = Math.PI - .35, a1 = TAU + .35;
+      ang = n === 1 ? 0 : a0 + i * (a1 - a0) / (n - 1);
+      R = Math.max(470, n * 110);
+    }
     else { const span = Math.min(Math.PI * .9, (n - 1) * .55); ang = dir + (n === 1 ? 0 : -span / 2 + i * span / (n - 1)); R = 360; }
-    k.tx = a.tx + Math.cos(ang) * R; k.ty = a.ty + Math.sin(ang) * R * .72;
+    k.tx = a.tx + Math.cos(ang) * R; k.ty = a.ty + Math.sin(ang) * R * (depth === 0 && Math.sin(ang) < -.5 ? .88 : .72);
     placeKids(k, ang, depth + 1);
   });
 }
@@ -1445,8 +1450,10 @@ function toast(icon, text) {
 }
 
 function onOdooCheck(m) {
+  const before = (odooFileProblems.get(m.file) || []).length;
   odooFileProblems.set(m.file, m.problems || []);
   const t = S && S.nodes.get(m.id), a = t && S.nodes.get(t.parent);
+  if (a && before && !(m.problems || []).length) { a.alert = null; a.alarmT = 0; toast('✅', `${m.file.split('/').pop()} quedó sin avisos de Odoo`); }
   if (a && m.problems && m.problems.length && isLive()) {
     a.alarmT = performance.now();
     a.alert = { t: performance.now(), text: `⚠ ${m.problems.length} aviso(s) de Odoo en ${m.file.split('/').pop()}: ${m.problems[0].message}` };

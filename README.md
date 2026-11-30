@@ -7,6 +7,8 @@
 > Community project, not affiliated with or endorsed by Anthropic or Odoo S.A. "Claude" is a trademark of Anthropic.
 > Proyecto comunitario, sin afiliación con Anthropic ni con Odoo S.A.
 
+<p align="center"><img src="media/demo.gif" alt="Agent Viewer demo" width="900"><br><sub>Claude gets a task, launches two subagents, the Odoo checker catches a mistake, Claude fixes it and the tests pass.<br>Claude recibe una tarea, lanza dos subagentes, el revisor de Odoo detecta un error, Claude lo corrige y los tests pasan.</sub></p>
+
 ---
 
 ## English
@@ -24,6 +26,9 @@ Watch [Claude Code](https://code.claude.com) work, live and animated. Every agen
 
 ### 1. Animated viewer
 Open it with the **Agentes** button in the status bar, or with *Agent Viewer: Abrir visor de agentes*.
+
+<p align="center"><img src="media/viewer-odoo-alert.png" alt="Animated viewer" width="900"><br><sub>Claude (center) is alarmed by an Odoo warning while two Explore subagents read files. Below: chips, turn summary and timeline.</sub></p>
+
 - **Robots.** Each agent is a robot at its own station. It blinks, follows your mouse, raises its arm when it uses a tool, thinks with a cloud, talks with a speech bubble, and celebrates when it's done. Double-click a robot to zoom in.
 - **Tool calls.** Each call pops out of the robot's hand as a card with an icon (📖 read, ✏️ edit, ⌨️ terminal, 🔎 search, 🌐 web…). When it finishes, it flies back to a shelf of chips. Hover any item for a tooltip, click it for details: a diff for edits, the command for Bash, and **Open in editor**.
 - **Subagents.** They fly out to their own station and send an ✉️ back to their parent when they finish.
@@ -43,6 +48,9 @@ The bottom bar has two ways to send a message:
   - The Claude Code chat panel in VS Code doesn't show messages sent with ⚡ Here, so read them in 💬 Conversation.
 
 The **💬 New chat** button opens a new Claude Code chat.
+
+<p align="center"><img src="media/conversation.png" alt="Conversation window" width="900"><br><sub>The 💬 Conversation window keeps the whole chat, with Claude's full replies.</sub></p>
+
 
 ### 3. Claude panel
 Open it from the **chat-bubble icon** in the activity bar, or with the **🗂️ Chats** button in the viewer. If you can't see the icon, it may be hidden in the activity bar's **"…"** menu. It is built from your local Claude Code data (`~/.claude`); nothing is sent anywhere.
@@ -81,6 +89,9 @@ Every warning also offers **💬 Ask Claude to fix it**.
 - Failing tests and tracebacks are clickable and take you to **your** file and line. **Send to Claude** passes the error along.
 - In the viewer, an **"Odoo" robot** 🧪 shows each run live.
 
+<p align="center"><img src="media/viewer-tests-robot.png" alt="Odoo tests robot" width="900"><br><sub>The "Odoo" robot runs the module tests and reports back to Claude.</sub></p>
+
+
 **Odoo-aware robots.**
 - When Claude edits a file with problems, its robot panics (red **!**) and the chip turns red.
 - Security 🛡️, manifest 📦 and migration 🔁 files get badges.
@@ -95,6 +106,12 @@ Every warning also offers **💬 Ask Claude to fix it**.
 **Module & model map** (**🗺️ Map**).
 - A dependency graph of your modules.
 - For each model: who defines it, and what every module adds in fields and methods.
+
+<p align="center"><img src="media/map-modules.png" alt="Module map" width="900"><br><sub>Hover a module: green = what it depends on, orange = who uses it.</sub></p>
+
+
+<p align="center"><img src="media/map-models.png" alt="Model map" width="900"><br><sub>For each model: who defines it and what every module adds.</sub></p>
+
 
 **Connect Claude to your Odoo** (**🔌 Connect**, read-only). Claude can look up real fields, final views after inheritance, installed modules and the server log in your test database. The connection is stored only on your computer, with permissions 600.
 
@@ -139,6 +156,9 @@ Mira a [Claude Code](https://code.claude.com) trabajar, en vivo y animado. Cada 
 
 ### 1. Visor animado
 Ábrelo con el botón **Agentes** de la barra de estado, o con *Agent Viewer: Abrir visor de agentes*.
+
+<p align="center"><img src="media/viewer-odoo-alert.png" alt="Visor animado" width="900"><br><sub>Claude (al centro) se alarma por un aviso de Odoo mientras dos subagentes Explore leen archivos. Abajo: fichas, resumen del turno y línea de tiempo.</sub></p>
+
 - **Robots.** Cada agente es un robot en su estación. Parpadea, te sigue con los ojos, levanta el brazo al usar una herramienta, piensa con una nube, habla con un globo que sale de su boca y celebra al terminar. Doble clic en un robot para acercarte.
 - **Herramientas.** Cada una sale de la mano del robot como una tarjeta con icono (📖 leer, ✏️ editar, ⌨️ terminal, 🔎 buscar, 🌐 web…). Al terminar, vuela a un estante de fichas. Pasa el mouse sobre cualquier elemento para ver un tooltip y haz clic para ver el detalle: el diff de una edición, el comando de Bash y **Abrir en el editor**.
 - **Subagentes.** Salen volando a su propia estación y devuelven un ✉️ al terminar.
@@ -158,6 +178,9 @@ La barra de abajo tiene dos formas de enviar un mensaje:
   - El chat de Claude Code en VS Code no muestra los mensajes enviados con ⚡ Aquí, así que léelos en 💬 Conversación.
 
 El botón **💬 Nuevo chat** abre un chat nuevo de Claude Code.
+
+<p align="center"><img src="media/conversation.png" alt="Ventana de conversación" width="900"><br><sub>La ventana 💬 Conversación guarda todo el chat, con las respuestas completas de Claude.</sub></p>
+
 
 ### 3. Panel Claude
 Ábrelo con el **icono de burbuja** de la barra de actividades, o con el botón **🗂️ Chats** del visor. Si no ves el icono, puede estar escondido en el menú **"…"** de esa barra. Se construye con los datos locales de Claude Code (`~/.claude`); no se envía nada a ningún sitio.
@@ -196,6 +219,9 @@ Todos los avisos ofrecen además **💬 Pedir a Claude que lo corrija**.
 - Los tests fallidos y los tracebacks se pueden pulsar y te llevan a **tu** archivo y línea. **Enviar a Claude** le pasa el error.
 - En el visor, un **robot "Odoo"** 🧪 muestra cada ejecución en vivo.
 
+<p align="center"><img src="media/viewer-tests-robot.png" alt="Robot de tests de Odoo" width="900"><br><sub>El robot "Odoo" ejecuta los tests del módulo y le avisa a Claude.</sub></p>
+
+
 **Robots que entienden Odoo.**
 - Si Claude edita un archivo con problemas, su robot se alarma (un **!** rojo) y la ficha se pone roja.
 - Los archivos de seguridad 🛡️, manifest 📦 y migraciones 🔁 llevan insignias.
@@ -210,6 +236,12 @@ Todos los avisos ofrecen además **💬 Pedir a Claude que lo corrija**.
 **Mapa de módulos y modelos** (**🗺️ Mapa**).
 - Grafo de dependencias de tus módulos.
 - Para cada modelo: quién lo define y qué campos y métodos agrega cada módulo.
+
+<p align="center"><img src="media/map-modules.png" alt="Mapa de módulos" width="900"><br><sub>Pasa el mouse por un módulo: verde = de qué depende, naranja = quién lo usa.</sub></p>
+
+
+<p align="center"><img src="media/map-models.png" alt="Mapa de modelos" width="900"><br><sub>Para cada modelo: quién lo define y qué agrega cada módulo.</sub></p>
+
 
 **Conectar Claude con tu Odoo** (**🔌 Conectar**, solo lectura). Claude puede consultar los campos reales, la vista final después de todas las herencias, los módulos instalados y el log de tu base de pruebas. La conexión se guarda solo en tu equipo, con permisos 600.
 
@@ -240,6 +272,7 @@ Todo se ejecuta en tu equipo. La extensión lee los archivos locales de Claude C
 ---
 
 ## Development / Desarrollo
+- The screenshots and the GIF use a demo scene with made-up data (`media/`). / Las capturas y el GIF usan una escena de demostración con datos inventados (`media/`).
 - `extension.js` (viewer), `claude-hub.js` (Claude panel), `odoo*.js` (Odoo tools), `index.html` (animated scene), `map.html` (map), `watcher.js` (reads sessions), `plugins/odoo-kit/` (Claude Code plugin).
 - No build step: `npx @vscode/vsce package`, then install the `.vsix`.
 - Standalone browser mode (no VS Code): `python3 server.py --cwd /path/to/project` and open http://localhost:8765.
