@@ -16,7 +16,7 @@ const PLUGIN = 'odoo-kit@odoo-claude-tools';
 const SKIP_DIRS = new Set(['static', 'migrations', 'upgrades', 'node_modules', '__pycache__', 'i18n', 'i18n_extra', '.git']);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-let diag = null, checker = null, viewerApi = null, isOdoo = false, map = null, context = null;
+let diag = null, checker = null, viewerApi = null, isOdoo = false, map = null, context = null, dbs = null;
 const tracked = new Map();  // tool_use_id de una edición de Claude → archivo
 let queue = Promise.resolve();
 
@@ -30,6 +30,7 @@ async function activate(ctx, viewer) {
     vscode.commands.registerCommand('odooKit.installClaudePlugin', installClaudePlugin),
     vscode.commands.registerCommand('odooKit.connect', connect),
     vscode.commands.registerCommand('odooKit.checkModule', checkModule),
+    vscode.commands.registerCommand('odooKit.databases', () => isOdoo ? viewerApi.showDatabases() : vscode.window.showWarningMessage('Odoo: este workspace no tiene módulos de Odoo.')),
   );
   // si se recarga la ventana con el mapa abierto, VS Code lo devuelve aquí para redibujarlo
   let restoreMap = null;
@@ -54,6 +55,7 @@ async function activate(ctx, viewer) {
   require('./odoo-runner').activate(context, hub);
   require('./odoo-oca').activate(context, hub);
   map = require('./odoo-map').activate(context);
+  dbs = require('./odoo-db').activate(context, hub);
   if (restoreMap) map.restore(restoreMap);
   hub.viewer({ type: 'odooMode', on: true });
 }
@@ -166,12 +168,16 @@ function onViewerMessage(m) {
   if (m.cmd === 'odooSend') U.sendToClaude(m.text, m.what || 'el pedido');
   if (m.cmd === 'odooMap' && map) map.open(m.model);
   if (m.cmd === 'odooCommand' && /^odooKit\.\w+$/.test(m.command)) vscode.commands.executeCommand(m.command);
+  if (m.cmd === 'odooDbList' && dbs) dbs.refresh();
+  if (m.cmd === 'odooDbAction' && dbs) dbs.action(m, connect);
+  if (m.cmd === 'odooDb' && dbs) dbs.action(m.action, m.name);
 }
 
 function viewerReady() { if (isOdoo) hub.viewer({ type: 'odooMode', on: true }); }
 
 // ---------- Conectar Claude con tu Odoo (servidor MCP del plugin) ----------
-async function connect() {
+async function connect(presetDb) {
+  if (typeof presetDb !== 'string') presetDb = null;
   const ws = U.workspaceRoot();
   if (!ws) return;
   const conf = U.odooConfig();
@@ -179,8 +185,8 @@ async function connect() {
   let all = {}; try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* primera vez */ }
   const prev = all[ws] || {};
   const ask = (title, value, extra = {}) => vscode.window.showInputBox({ title: `Conectar Claude con Odoo · ${title}`, value, ignoreFocusOut: true, ...extra });
-  const url = await ask('URL del servidor', prev.url || `http://localhost:${(conf && conf.httpPort) || 8069}`); if (!url) return;
-  const db = await ask('Base de datos (de PRUEBAS)', prev.db || context.workspaceState.get('odooKit.db') || (conf && conf.dbName) || ''); if (!db) return;
+  const url = await ask('URL del servidor', prev.url || require('./odoo-db').serverUrl()); if (!url) return;
+  const db = presetDb || await ask('Base de datos (de PRUEBAS)', prev.db || context.workspaceState.get('odooKit.db') || (conf && conf.dbName) || ''); if (!db) return;
   const login = await ask('Usuario', prev.login || 'admin'); if (!login) return;
   const password = await ask('Contraseña o API key', prev.password || '', {
     password: true, prompt: 'Mejor una API key de un usuario de pruebas. Se guarda solo en tu equipo (~/.config/odoo-kit/connections.json, permisos 600) y Claude solo podrá LEER.',
@@ -196,6 +202,7 @@ async function connect() {
     let r = {}; try { r = JSON.parse(stdout); } catch (_) { r = { ok: false, error: (err && err.message) || 'sin respuesta' }; }
     if (r.ok) {
       hub.viewer({ type: 'odooNote', icon: '🔌', text: `Claude conectado a Odoo ${r.server_version} (${db}): ${r.models} modelos` });
+      if (dbs) dbs.refresh();
       vscode.window.showInformationMessage(`Conectado a Odoo ${r.server_version} (${db}, ${r.models} modelos). Claude tendrá las herramientas odoo_* en su próxima sesión, si tiene el plugin odoo-kit.`, 'Instalar/actualizar plugin')
         .then(c => c && installClaudePlugin());
     } else vscode.window.showErrorMessage(`No pude conectar con Odoo: ${r.error}. ¿Está corriendo el servidor en ${url}?`);

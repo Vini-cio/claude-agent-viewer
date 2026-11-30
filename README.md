@@ -36,24 +36,38 @@ Open it with the **Agentes** button in the status bar, or with *Agent Viewer: Ab
 - **Your last message** stays pinned at the top.
 - **Repeat** replays the run like a video at 1×–8×. **Save** and **Open** export and import a run as `.jsonl`, to share or review it without spending tokens.
 - **Tree view** shows the same run as a collapsible list.
-- The viewer follows your most recent Claude session automatically. Use **Session…** to pick another.
+- The top bar keeps only **🗂️ Chats**, **💬 Conversation**, **🗄️ Databases** (Odoo), **Scene | Tree** and **⋯**. The **⋯** menu has New chat, Center, Repeat + speed, Save, Open, Tests, Map, Connect, the usage panel and the guide.
 
-### 2. Talk to Claude from the viewer
+### 2. Manage your chats (🗂️)
+The **🗂️ ‹current chat› ▾** button opens the list of chats for the project, with a search box and a project picker.
+- Click a chat to watch it in the viewer, **⌨️** to continue it in the terminal, or **🗑️** to delete it.
+- Tick several chats to delete them at once.
+- Deleting moves the chat (`.jsonl`) and its subagents folder to the **trash**, after a VS Code confirmation. The chat Claude is answering can't be deleted, and you get a warning if a chat changed less than a minute ago. If you delete the chat you're watching, the viewer jumps to the most recent one.
+- **🔄 Follow the most recent** goes back to following your latest session automatically.
+- The **Chats by project** tree in the Claude panel also has **Delete chat** (trash icon, multi-select supported).
+
+### 3. Talk to Claude from the viewer
 The bottom bar has two ways to send a message:
 - **💬 Chat** copies your message and opens the Claude Code chat, where you paste it.
-- **⚡ Here** continues the **same** chat the viewer is showing (`claude --resume`), so you watch the robots work live.
+- **⚡ Here** (or just **Enter**) continues the **same** chat the viewer is showing, so you watch the robots work live. **Shift+Enter** adds a new line. While Claude answers, the button turns into **■ Stop**.
   - Claude keeps the full context, so you can keep answering with ⚡ Here.
   - Its full replies appear in **💬 Conversation**, the conversation window with the whole chat history.
-  - ⚡ Here has no window for approving actions. The `agentViewer.askPermissionMode` setting controls what Claude may do: `default` only proposes, `acceptEdits` may edit files, `plan` only plans.
   - The Claude Code chat panel in VS Code doesn't show messages sent with ⚡ Here, so read them in 💬 Conversation.
+- **Attachments.** Paste images (Cmd/Ctrl+V), drag files onto the viewer (from the VS Code explorer, hold **Shift** while dropping) or use **📎**. You see thumbnails with ✕ before sending, and the attachments show up in 💬 Conversation. PNG/JPEG/GIF/WebP images up to 5 MB are sent as images; other files are sent by path (folders outside the workspace are added with `--add-dir`).
+- **Mode** (selector next to the text box, setting `agentViewer.mode`):
+  - **📝 Manual**: Claude only plans. When you approve its plan, it continues with approval.
+  - **✋ With approval** (default): every edit or command is asked first.
+  - **🚀 Auto**: Claude edits and runs commands without asking (only its own questions still reach you).
+- **Approvals with the robot.** When Claude needs permission, the robot that asks raises two clickable signs, **✓ Yes** and **✗ No**, with a bubble saying what it wants to do ("Apply this change to sale.py?", "Run this command? …"). Click the robot to see the diff, command or plan, with **Yes**, **Yes, don't ask again** and **No**. Several requests queue up with a counter. Claude's multiple-choice questions show their options as buttons. If the viewer isn't visible, the request also arrives as a VS Code notification.
+- When Claude's last message ends with a question, the robot shows **Yes / No** signs that answer "Sí, adelante." / "No, déjalo así." with ⚡ Here.
 
-The **💬 New chat** button opens a new Claude Code chat.
+The **💬 New chat** item in the **⋯** menu opens a new Claude Code chat.
 
 <p align="center"><img src="media/conversation.png" alt="Conversation window" width="900"><br><sub>The 💬 Conversation window keeps the whole chat, with Claude's full replies.</sub></p>
 
 
-### 3. Claude panel
-Open it from the **chat-bubble icon** in the activity bar, or with the **🗂️ Chats** button in the viewer. If you can't see the icon, it may be hidden in the activity bar's **"…"** menu. It is built from your local Claude Code data (`~/.claude`); nothing is sent anywhere.
+### 4. Claude panel
+Open it from the **chat-bubble icon** in the activity bar, or with **⋯ → 📊 Usage panel** in the viewer. If you can't see the icon, it may be hidden in the activity bar's **"…"** menu. It is built from your local Claude Code data (`~/.claude`); nothing is sent anywhere.
 - **Chats by project.** All your Claude Code chats, with title, how long ago and estimated cost. Click a chat to watch it in the viewer, or use **▶** to continue it in the terminal.
 - **Agents & automations.** Subagents, skills (`/` commands), hooks, MCP servers, plugins and background agents. Click an item to open its definition.
 - **Usage & limits.**
@@ -61,8 +75,13 @@ Open it from the **chat-bubble icon** in the activity bar, or with the **🗂️
   - Your **plan limits** (5-hour window and weekly) appear after you use ⚡ Here once, because Claude Code only reports them while it answers.
 - Claude.ai **web** projects, chats and artifacts live in the cloud and aren't available locally, so they are not shown.
 
-### 4. Odoo tools (only in Odoo projects)
+### 5. Odoo tools (only in Odoo projects)
 They turn on when the workspace contains `__manifest__.py`. In other projects nothing shows up.
+
+**Databases (🗄️ in the viewer, or *Odoo: bases de datos*).** Lists the databases of your Odoo server and lets you **create**, **duplicate** (optionally neutralized), **rename**, **back up** (`.zip` with filestore or `.dump`), **restore** and **delete** them (you type the name to confirm). Each database is tagged 🧪 test database, 🔌 connected to Claude or ⚙️ `db_name` of the `.conf`, and has **Use for tests**, **Connect Claude** and **Open in browser**.
+- The server URL comes from `odooKit.serverUrl`, the Claude connection or `http_port` in the `.conf`.
+- The master password is taken from `admin_passwd` in the `.conf` when it isn't hashed; otherwise you're asked once and it's stored encrypted in VS Code.
+- If the server is down, or `list_db = False`, the panel says so.
 
 **Module checks.** Each `.py`, `.xml` and `ir.model.access.csv` is checked when you open or save it, and problems are underlined in the **Problems** panel:
 - a file that isn't imported in its `__init__.py`;
@@ -131,7 +150,8 @@ claude plugin install odoo-kit@odoo-claude-tools
 ### Settings
 | Setting | Default | |
 |---|---|---|
-| `agentViewer.askPermissionMode` | `default` | What Claude may do with ⚡ Here (`default`, `acceptEdits`, `plan`) |
+| `agentViewer.mode` | `approve` | What Claude may do with ⚡ Here: `manual` (plan), `approve` (asks for each edit/command), `auto` (no questions) |
+| `odooKit.serverUrl` | empty | Odoo server for 🗄️ Databases (empty = Claude connection or `.conf`) |
 | `odooKit.checkOnSave` | `true` | Check Odoo files on open/save |
 | `odooKit.pythonPath` | `python3` | Python for the checks and the map |
 | `odooKit.odooBin`, `odooKit.odooPython`, `odooKit.odooConfig` | auto | How to run your Odoo (empty = detected) |
@@ -166,24 +186,38 @@ Mira a [Claude Code](https://code.claude.com) trabajar, en vivo y animado. Cada 
 - **Tu último mensaje** queda fijo arriba.
 - **Repetir** reproduce la sesión como video, de 1× a 8×. **Guardar** y **Abrir** exportan e importan la sesión como `.jsonl`, para compartirla o revisarla sin gastar tokens.
 - La vista **Árbol** muestra lo mismo como una lista desplegable.
-- El visor sigue solo tu sesión de Claude más reciente. Usa **Sesión…** para elegir otra.
+- La barra superior deja a la vista solo **🗂️ Chats**, **💬 Conversación**, **🗄️ Bases** (Odoo), **Escena | Árbol** y **⋯**. El menú **⋯** tiene Nuevo chat, Centrar, Repetir + velocidad, Guardar, Abrir, Tests, Mapa, Conectar, el panel de consumo y la guía.
 
-### 2. Hablar con Claude desde el visor
+### 2. Gestionar tus chats (🗂️)
+El botón **🗂️ ‹chat actual› ▾** abre la lista de chats del proyecto, con buscador y selector de proyecto.
+- Haz clic en un chat para verlo en el visor, en **⌨️** para continuarlo en la terminal o en **🗑️** para eliminarlo.
+- Marca varios chats con las casillas para eliminarlos a la vez.
+- Eliminar mueve el chat (`.jsonl`) y la carpeta de sus subagentes a la **papelera**, después de confirmarlo en VS Code. El chat que Claude está respondiendo no se puede eliminar, y te avisa si un chat se modificó hace menos de un minuto. Si eliminas el chat que estás viendo, el visor salta al más reciente.
+- **🔄 Seguir el más reciente** vuelve a seguir tu última sesión automáticamente.
+- El árbol **Chats por proyecto** del panel Claude también tiene **Eliminar chat** (icono de papelera, admite selección múltiple).
+
+### 3. Hablar con Claude desde el visor
 La barra de abajo tiene dos formas de enviar un mensaje:
 - **💬 Chat** copia tu mensaje y abre el chat de Claude Code, donde lo pegas.
-- **⚡ Aquí** continúa **el mismo** chat que muestra el visor (`claude --resume`), y ves a los robots trabajar en vivo.
+- **⚡ Aquí** (o simplemente **Enter**) continúa **el mismo** chat que muestra el visor, y ves a los robots trabajar en vivo. **Shift+Enter** hace un salto de línea. Mientras Claude responde, el botón pasa a **■ Detener**.
   - Claude conserva todo el contexto, así que puedes seguir respondiendo con ⚡ Aquí.
   - Sus respuestas completas salen en **💬 Conversación**, la ventana con todo el historial del chat.
-  - ⚡ Aquí no tiene ventana para aprobar acciones. El ajuste `agentViewer.askPermissionMode` decide qué puede hacer Claude: `default` solo propone, `acceptEdits` puede editar archivos, `plan` solo planifica.
   - El chat de Claude Code en VS Code no muestra los mensajes enviados con ⚡ Aquí, así que léelos en 💬 Conversación.
+- **Adjuntos.** Pega imágenes (Cmd/Ctrl+V), arrastra archivos al visor (desde el explorador de VS Code, mantén **Shift** al soltar) o usa **📎**. Antes de enviar ves las miniaturas con ✕, y los adjuntos aparecen en 💬 Conversación. Las imágenes PNG/JPEG/GIF/WebP de hasta 5 MB se envían como imagen; el resto de archivos se envía por su ruta (las carpetas fuera del workspace se añaden con `--add-dir`).
+- **Modo** (selector junto al cuadro de texto, ajuste `agentViewer.mode`):
+  - **📝 Manual**: Claude solo planifica. Cuando apruebas su plan, sigue con aprobación.
+  - **✋ Con aprobación** (por defecto): cada edición o comando te lo pregunta antes.
+  - **🚀 Auto**: Claude edita y ejecuta comandos sin preguntar (solo te llegan sus propias preguntas).
+- **Aprobaciones con el robot.** Cuando Claude necesita permiso, el robot que lo pide levanta dos carteles clicables, **✓ Sí** y **✗ No**, con un globo que dice qué quiere hacer ("¿Aplico este cambio en sale.py?", "¿Ejecuto este comando? …"). Haz clic en el robot para ver el diff, el comando o el plan, con **Sí**, **Sí, no volver a preguntar** y **No**. Si hay varios pedidos, van en cola con un contador. Las preguntas de opción múltiple de Claude muestran sus opciones como botones. Si el visor no está a la vista, el pedido también llega como notificación de VS Code.
+- Cuando el último mensaje de Claude termina en pregunta, el robot muestra los carteles **Sí / No**, que responden "Sí, adelante." / "No, déjalo así." con ⚡ Aquí.
 
-El botón **💬 Nuevo chat** abre un chat nuevo de Claude Code.
+La opción **💬 Nuevo chat** del menú **⋯** abre un chat nuevo de Claude Code.
 
 <p align="center"><img src="media/conversation.png" alt="Ventana de conversación" width="900"><br><sub>La ventana 💬 Conversación guarda todo el chat, con las respuestas completas de Claude.</sub></p>
 
 
-### 3. Panel Claude
-Ábrelo con el **icono de burbuja** de la barra de actividades, o con el botón **🗂️ Chats** del visor. Si no ves el icono, puede estar escondido en el menú **"…"** de esa barra. Se construye con los datos locales de Claude Code (`~/.claude`); no se envía nada a ningún sitio.
+### 4. Panel Claude
+Ábrelo con el **icono de burbuja** de la barra de actividades, o con **⋯ → 📊 Panel de consumo** en el visor. Si no ves el icono, puede estar escondido en el menú **"…"** de esa barra. Se construye con los datos locales de Claude Code (`~/.claude`); no se envía nada a ningún sitio.
 - **Chats por proyecto.** Todos tus chats de Claude Code, con su título, cuándo fueron y su costo estimado. Haz clic en uno para verlo en el visor, o usa **▶** para continuarlo en la terminal.
 - **Agentes y automatizaciones.** Subagentes, skills (comandos `/`), hooks, servidores MCP, plugins y agentes en segundo plano. Haz clic en uno para abrir su definición.
 - **Consumo y límites.**
@@ -191,8 +225,13 @@ El botón **💬 Nuevo chat** abre un chat nuevo de Claude Code.
   - Los **límites de tu plan** (ventana de 5 h y semanal) aparecen después de usar ⚡ Aquí una vez, porque Claude Code solo los informa mientras responde.
 - Los proyectos, chats y artefactos de **claude.ai (la web)** viven en la nube y no están disponibles en tu equipo, así que no se muestran.
 
-### 4. Herramientas de Odoo (solo en proyectos Odoo)
+### 5. Herramientas de Odoo (solo en proyectos Odoo)
 Se activan si el workspace tiene `__manifest__.py`. En otros proyectos no aparece nada.
+
+**Bases de datos (🗄️ en el visor, o *Odoo: bases de datos*).** Lista las bases de tu servidor de Odoo y permite **crear**, **duplicar** (con opción de neutralizar), **renombrar**, hacer **copia de seguridad** (`.zip` con filestore o `.dump`), **restaurar** y **eliminar** (hay que escribir el nombre para confirmar). Cada base lleva sus marcas: 🧪 de pruebas, 🔌 conectada a Claude o ⚙️ `db_name` del `.conf`, y tiene **Usar para pruebas**, **Conectar Claude** y **Abrir en el navegador**.
+- La URL del servidor sale de `odooKit.serverUrl`, de la conexión de Claude o del `http_port` del `.conf`.
+- La contraseña maestra se toma de `admin_passwd` del `.conf` si no está hasheada; si no, se pide una vez y se guarda cifrada en VS Code.
+- Si el servidor no responde, o tiene `list_db = False`, el panel lo explica.
 
 **Revisión de módulos.** Cada `.py`, `.xml` e `ir.model.access.csv` se revisa al abrirlo o guardarlo, y los errores se subrayan en el panel **Problems**:
 - archivo que no está importado en su `__init__.py`;
@@ -261,7 +300,8 @@ claude plugin install odoo-kit@odoo-claude-tools
 ### Ajustes
 | Ajuste | Por defecto | |
 |---|---|---|
-| `agentViewer.askPermissionMode` | `default` | Qué puede hacer Claude con ⚡ Aquí (`default`, `acceptEdits`, `plan`) |
+| `agentViewer.mode` | `approve` | Qué puede hacer Claude con ⚡ Aquí: `manual` (plan), `approve` (pregunta cada edición/comando), `auto` (sin preguntar) |
+| `odooKit.serverUrl` | vacío | Servidor de Odoo para 🗄️ Bases (vacío = conexión de Claude o `.conf`) |
 | `odooKit.checkOnSave` | `true` | Revisar los archivos de Odoo al abrir/guardar |
 | `odooKit.pythonPath` | `python3` | Python para la revisión y el mapa |
 | `odooKit.odooBin`, `odooKit.odooPython`, `odooKit.odooConfig` | auto | Cómo ejecutar tu Odoo (vacío = se detecta) |

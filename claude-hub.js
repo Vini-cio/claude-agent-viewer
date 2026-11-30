@@ -197,11 +197,56 @@ class UsageTree {
 }
 
 // ---------- Hablar con Claude ----------
+const { ask } = require('./claude-ask');
+const MODES = { manual: 'plan', approve: 'default', auto: 'acceptEdits' };
+const IMG = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+const IMG_MIME = new Set(Object.values(IMG));
+const MAX_IMG = 5 * 1024 * 1024;
+
+// Mensaje del usuario → bloques para Claude. Imágenes ≤ 5 MB van en base64; el resto, por su ruta
+function buildContent(text, atts, wsDir) {
+  const images = [], paths = [], dirs = new Set(), tmp = path.join(os.tmpdir(), 'claude-agent-viewer');
+  for (const a of atts) {
+    if (a.kind === 'image' && IMG_MIME.has(a.mime) && a.data && a.data.length * 3 / 4 <= MAX_IMG) {
+      images.push({ type: 'image', source: { type: 'base64', media_type: a.mime, data: a.data } }); continue;
+    }
+    let file = a.path;
+    if (!file && a.data) {  // pegado desde el portapapeles: se guarda en una carpeta temporal
+      fs.mkdirSync(tmp, { recursive: true });
+      file = path.join(tmp, `${Date.now()}-${String(a.name || 'adjunto').replace(/[^\w.-]+/g, '_')}`);
+      fs.writeFileSync(file, Buffer.from(a.data, 'base64'));
+    }
+    let st; try { st = fs.statSync(file); } catch (_) { continue; }
+    const mime = IMG[path.extname(file).toLowerCase()];
+    if (mime && st.isFile() && st.size <= MAX_IMG) { images.push({ type: 'image', source: { type: 'base64', media_type: mime, data: fs.readFileSync(file).toString('base64') } }); continue; }
+    paths.push(file);
+    const dir = st.isDirectory() ? file : path.dirname(file);
+    if (!wsDir || !(dir + path.sep).startsWith(wsDir + path.sep)) dirs.add(dir);
+  }
+  let t = String(text || '').trim() || (images.length || paths.length ? 'Mira lo que te adjunto.' : '');
+  if (paths.length) t += '\n\nArchivos adjuntos (léelos antes de responder):\n' + paths.map(p => '- ' + p).join('\n');
+  return { content: [{ type: 'text', text: t }, ...images], addDirs: [...dirs] };
+}
+
+// Frase corta para un pedido de permiso (notificaciones y toasts)
+function describe(req) {
+  const i = req.input || {}, file = i.file_path || i.notebook_path, base = file ? path.basename(file) : '';
+  if (/^(Edit|MultiEdit|NotebookEdit)$/.test(req.tool)) return `¿Aplico este cambio en ${base}?`;
+  if (req.tool === 'Write') return `¿Escribo ${base}?`;
+  if (req.tool === 'Bash') return `¿Ejecuto este comando? ${String(i.command || '').replace(/\s+/g, ' ').slice(0, 80)}`;
+  if (req.tool === 'ExitPlanMode') return '¿Sigo con este plan?';
+  if (req.tool === 'AskUserQuestion') return ((i.questions || [])[0] || {}).question || 'Tengo una pregunta';
+  if (req.tool === 'WebFetch') return `¿Abro ${i.url}?`;
+  if (req.tool === 'WebSearch') return `¿Busco "${i.query}"?`;
+  return `¿Uso ${req.tool}?`;
+}
+
 function activate(context, viewer, claudeBinary) {
   const chats = new ChatsTree(), autos = new AutomationsTree(claudeBinary), usage = new UsageTree(context.globalState);
-  let asking = null;
+  let asking = null, askingFile = null;
+  const pending = new Map();   // permisos que Claude espera: request_id → pedido
   context.subscriptions.push(
-    vscode.window.registerTreeDataProvider('agentViewer.chats', chats),
+    vscode.window.createTreeView('agentViewer.chats', { treeDataProvider: chats, canSelectMany: true }),
     vscode.window.registerTreeDataProvider('agentViewer.automations', autos),
     vscode.window.registerTreeDataProvider('agentViewer.usage', usage),
   );
@@ -230,34 +275,158 @@ function activate(context, viewer, claudeBinary) {
     } catch (_) { vscode.commands.executeCommand('workbench.extensions.search', 'anthropic.claude-code'); }
   }
 
-  // ⚡ Aquí: continúa la sesión que muestra el visor con `claude -p --resume`, y el visor la anima en vivo
-  function askHere(text, sessionFile) {
+  // ---------- Modo: 📝 Manual (plan) · ✋ Con aprobación (default) · 🚀 Auto (acceptEdits + aprobación automática) ----------
+  function currentMode() {
+    const c = vscode.workspace.getConfiguration('agentViewer'), i = c.inspect('mode') || {};
+    const set = i.workspaceFolderValue || i.workspaceValue || i.globalValue;
+    if (MODES[set]) return set;
+    const old = c.get('askPermissionMode');  // ajuste de la 0.7
+    return old === 'plan' ? 'manual' : old === 'acceptEdits' ? 'auto' : 'approve';
+  }
+  async function setMode(mode) {
+    if (!MODES[mode]) return;
+    await vscode.workspace.getConfiguration('agentViewer').update('mode', mode, vscode.ConfigurationTarget.Global);
+    viewer.post({ type: 'mode', mode });
+  }
+
+  // ⚡ Aquí: continúa la sesión que muestra el visor; los permisos se aprueban con los carteles del robot
+  function askHere(msg, sessionFile) {
     if (asking) return vscode.window.showWarningMessage('Claude ya está respondiendo un mensaje enviado desde el visor.');
     const bin = claudeBinary();
     if (!bin) return installClaude();
-    const ws = ((vscode.workspace.workspaceFolders || [])[0] || {}).uri;
-    const mode = vscode.workspace.getConfiguration('agentViewer').get('askPermissionMode', 'default');
-    const args = ['-p', text, '--output-format', 'stream-json', '--verbose', '--permission-mode', mode];
-    if (sessionFile) args.push('--resume', path.basename(sessionFile, '.jsonl'));
-    asking = cp.spawn(bin, args, { cwd: ws ? ws.fsPath : undefined });
-    viewer.post({ type: 'askState', running: true });
-    let buf = '', result = null;
-    asking.stdout.on('data', d => {
-      buf += d.toString(); const lines = buf.split('\n'); buf = lines.pop();
-      for (const l of lines) {
-        let e; try { e = JSON.parse(l); } catch (_) { continue; }
+    const wsDir = (((vscode.workspace.workspaceFolders || [])[0] || {}).uri || {}).fsPath;
+    let built;
+    try { built = buildContent(msg.text, msg.attachments || [], wsDir); }
+    catch (err) { return vscode.window.showErrorMessage('No pude preparar los adjuntos: ' + err.message); }
+    const mode = currentMode();
+    askingFile = sessionFile || null;
+    let lastResult = null;
+    const handle = ask({
+      bin, cwd: wsDir, mode: MODES[mode], resume: sessionFile ? path.basename(sessionFile, '.jsonl') : null, addDirs: built.addDirs, content: built.content,
+      onEvent: e => {
+        if (e.type === 'system' && e.subtype === 'init' && e.session_id && !askingFile && wsDir)
+          askingFile = path.join(PROJECTS, wsDir.replace(/[^a-zA-Z0-9]/g, '-'), e.session_id + '.jsonl');
         if (e.type === 'rate_limit_event' && e.rate_limit_info) {
           context.globalState.update('agentViewer.limits', { at: Date.now(), windows: e.rate_limit_info.unifiedWindows || { [e.rate_limit_info.rateLimitType || 'actual']: e.rate_limit_info } });
           usage.refresh();
           viewer.post({ type: 'limits', windows: e.rate_limit_info.unifiedWindows || {} });
         }
-        if (e.type === 'result') result = e;
-      }
+        if (e.type === 'result') lastResult = e;
+      },
+      onPermission: req => {
+        if (currentMode() === 'auto' && req.tool !== 'AskUserQuestion') {
+          handle.respond(req.id, { behavior: 'allow', updatedInput: req.input });
+          viewer.post({ type: 'autoApproved', tool: req.tool, text: describe(req) });
+          return;
+        }
+        pending.set(req.id, req);
+        viewer.post({ type: 'approval', req });
+        if (!viewer.visible()) notify(req);
+      },
+      onCancel: id => { if (pending.delete(id)) viewer.post({ type: 'approvalDone', id }); },
+      onClose: ({ code, result, stderr }) => {
+        if (asking !== handle) return;
+        asking = null; askingFile = null;
+        for (const id of pending.keys()) viewer.post({ type: 'approvalDone', id });
+        pending.clear();
+        chats.refresh(); usage.refresh();
+        result = result || lastResult;
+        const ok = code === 0 && result && !result.is_error;
+        viewer.post({ type: 'askState', running: false, ok, stopped: handle.stopped, cost: result && result.total_cost_usd,
+          denied: result && result.permission_denials && result.permission_denials.length,
+          error: ok || handle.stopped ? null : (result && result.is_error && typeof result.result === 'string' && result.result) || stderr[stderr.length - 1] || `claude terminó con código ${code}` });
+      },
     });
-    asking.on('close', code => {
-      asking = null; chats.refresh(); usage.refresh();
-      viewer.post({ type: 'askState', running: false, ok: code === 0 && result && !result.is_error, cost: result && result.total_cost_usd, denied: result && result.permission_denials && result.permission_denials.length });
-    });
+    asking = handle;
+    viewer.post({ type: 'askState', running: true, mode });
+  }
+  function stopAsk() { if (asking) { asking.stopped = true; asking.stop(); } }
+
+  // Respuesta del usuario a un pedido de permiso (carteles del robot, panel o notificación)
+  function respond(m) {
+    const req = pending.get(m.id); if (!req || !asking) return;
+    pending.delete(m.id);
+    let response;
+    if (m.decision === 'no') response = { behavior: 'deny', message: 'El usuario dijo que no desde Agent Viewer. No lo hagas; pregúntale qué prefiere.' };
+    else {
+      response = { behavior: 'allow', updatedInput: req.input };
+      if (req.tool === 'AskUserQuestion' && m.answers) response.updatedInput = { ...req.input, answers: m.answers };
+      const perms = [];
+      if (m.decision === 'always' && req.suggestions.length) perms.push(...req.suggestions);
+      if (req.tool === 'ExitPlanMode') perms.push({ type: 'setMode', mode: 'default', destination: 'session' });
+      if (perms.length) response.updatedPermissions = perms;
+    }
+    asking.respond(req.id, response);
+    viewer.post({ type: 'approvalDone', id: req.id });
+  }
+  function notify(req) {
+    const q = req.tool === 'AskUserQuestion';
+    vscode.window.showInformationMessage(`${q ? 'Claude te pregunta' : 'Claude pide permiso'}: ${describe(req)}`, ...(q ? ['Responder en el visor'] : ['Sí', 'No', 'Ver detalle']))
+      .then(c => {
+        if (!c || !pending.has(req.id)) return;
+        if (c === 'Sí') respond({ id: req.id, decision: 'yes' });
+        else if (c === 'No') respond({ id: req.id, decision: 'no' });
+        else viewer.reveal();
+      });
+  }
+
+  // ---------- Gestionar chats ----------
+  function chatList(dir) {
+    const ps = projects(), wsDir = (((vscode.workspace.workspaceFolders || [])[0] || {}).uri || {}).fsPath;
+    const cur = (dir && ps.find(p => p.dir === dir)) || ps.find(p => p.cwd === wsDir) || ps[0];
+    return {
+      projects: ps.map(p => ({ dir: p.dir, name: p.name, cwd: p.cwd, count: p.sessions.length })),
+      dir: cur ? cur.dir : null, cwd: cur ? cur.cwd : null, asking: askingFile,
+      sessions: cur ? cur.sessions.slice(0, 300).map(s => ({ file: s.file, id: s.id, title: s.title, prompt: s.prompt, mtime: s.mtime, cost: s.cost })) : [],
+    };
+  }
+  async function deleteChats(files) {
+    files = [...new Set(files || [])].filter(f => typeof f === 'string' && f.endsWith('.jsonl') && f.startsWith(PROJECTS + path.sep));
+    if (askingFile && files.includes(askingFile)) {
+      vscode.window.showWarningMessage('No elimino el chat que Claude está respondiendo ahora mismo. Espera a que termine o pulsa ■ Detener.');
+      files = files.filter(f => f !== askingFile);
+    }
+    if (!files.length) return [];
+    const name = f => { const s = sessionInfo(f); return (s && (s.title || (s.prompt || '').slice(0, 60))) || path.basename(f, '.jsonl'); };
+    const recent = files.filter(f => { try { return Date.now() - fs.statSync(f).mtimeMs < 60000; } catch (_) { return false; } });
+    let detail = files.length === 1 ? `"${name(files[0])}"` : files.slice(0, 8).map(f => '• ' + name(f)).join('\n') + (files.length > 8 ? `\n… y ${files.length - 8} más` : '');
+    detail += '\n\nSe mueven a la papelera junto con sus subagentes.';
+    if (recent.length) detail += `\n\n⚠️ ${files.length === 1 ? 'Este chat se modificó' : `${recent.length} de ellos se modificaron`} hace menos de un minuto: puede que siga abierto en Claude Code.`;
+    const ok = await vscode.window.showWarningMessage(files.length === 1 ? '¿Eliminar este chat?' : `¿Eliminar ${files.length} chats?`, { modal: true, detail }, 'Eliminar');
+    if (ok !== 'Eliminar') return [];
+    const deleted = [];
+    for (const f of files) {
+      try {
+        await vscode.workspace.fs.delete(vscode.Uri.file(f), { useTrash: true });
+        const dir = f.slice(0, -'.jsonl'.length);
+        if (fs.existsSync(dir)) await vscode.workspace.fs.delete(vscode.Uri.file(dir), { recursive: true, useTrash: true });
+        cache.delete(f); deleted.push(f);
+      } catch (err) { vscode.window.showErrorMessage(`No pude eliminar ${path.basename(f)}: ${err.message}`); }
+    }
+    chats.refresh(); usage.refresh();
+    if (deleted.length) viewer.onDeleted(deleted);
+    return deleted;
+  }
+  function resumeFile(file, cwd) {
+    const s = sessionInfo(file); if (!s) return;
+    terminal(s, cwd || s.cwd);
+  }
+
+  // ---------- Adjuntos ----------
+  function describeAttachments(paths) {
+    const out = [];
+    for (const p of paths || []) {
+      let st; try { st = fs.statSync(p); } catch (_) { continue; }
+      const mime = IMG[path.extname(p).toLowerCase()], item = { kind: 'path', path: p, name: path.basename(p) + (st.isDirectory() ? '/' : '') };
+      if (mime && st.isFile() && st.size <= MAX_IMG) item.preview = `data:${mime};base64,` + fs.readFileSync(p).toString('base64');
+      out.push(item);
+    }
+    return out;
+  }
+  async function pickAttachments() {
+    const uris = await vscode.window.showOpenDialog({ canSelectMany: true, canSelectFiles: true, canSelectFolders: true, title: 'Adjuntar para Claude',
+      defaultUri: (vscode.workspace.workspaceFolders || [])[0] && vscode.workspace.workspaceFolders[0].uri });
+    return describeAttachments((uris || []).map(u => u.fsPath));
   }
   function askInChat(text) {
     vscode.env.clipboard.writeText(text).then(() => newChat()).then(() =>
@@ -271,8 +440,13 @@ function activate(context, viewer, claudeBinary) {
     vscode.commands.registerCommand('agentViewer.refreshClaude', () => { chats.refresh(); autos.refresh(); usage.refresh(); }),
     vscode.commands.registerCommand('agentViewer.resumeInTerminal', el => el && el.session && terminal(el.session, el.project && el.project.cwd)),
     vscode.commands.registerCommand('agentViewer.openSession', el => el && el.session && viewer.openSession(el.session.file)),
+    vscode.commands.registerCommand('agentViewer.deleteChat', (el, els) =>
+      deleteChats((els && els.length ? els : [el]).filter(x => x && x.session).map(x => x.session.file))),
   );
-  return { askHere, askInChat, newChat, installClaude, hasClaudeExtension: () => !!vscode.extensions.getExtension('anthropic.claude-code'), refresh: () => { chats.refresh(); usage.refresh(); } };
+  return { askHere, stopAsk, respond, askInChat, newChat, installClaude, currentMode, setMode, chatList, deleteChats, resumeFile,
+           describeAttachments, pickAttachments, isAsking: () => !!asking, askingFile: () => askingFile,
+           pendingApprovals: () => [...pending.values()],
+           hasClaudeExtension: () => !!vscode.extensions.getExtension('anthropic.claude-code'), refresh: () => { chats.refresh(); usage.refresh(); } };
 }
 
-module.exports = { activate, projects, sessionInfo };
+module.exports = { activate, projects, sessionInfo, buildContent, describe };

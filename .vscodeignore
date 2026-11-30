@@ -2,6 +2,7 @@
 .gitignore
 *.vsix
 server.py
+test/**
 images/icon.html
 images/icon-512.png
 .claude-plugin/**

@@ -26,6 +26,9 @@ function activate(context) {
   item.command = 'claudeAgentViewer.open';
   item.show();
   context.subscriptions.push(item, { dispose: stopWatching });
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
+    if (claude && (e.affectsConfiguration('agentViewer.mode') || e.affectsConfiguration('agentViewer.askPermissionMode'))) post({ type: 'mode', mode: claude.currentMode() });
+  }));
   // Al recargar la ventana, VS Code nos devuelve la pestaña del visor para que la volvamos a dibujar
   context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('claudeAgentViewer', {
     async deserializeWebviewPanel(restored, state) {
@@ -34,8 +37,28 @@ function activate(context) {
       setupPanel(context, restored);
     },
   }));
-  odoo.activate(context, { post }).catch(err => console.error('[claude-agent-viewer] odoo', err));
-  claude = require('./claude-hub').activate(context, { post, openSession: file => openSession(context, file) }, odoo.claudeBinary);
+  odoo.activate(context, { post, showDatabases: () => showDatabases(context) }).catch(err => console.error('[claude-agent-viewer] odoo', err));
+  claude = require('./claude-hub').activate(context, {
+    post, openSession: file => openSession(context, file),
+    visible: () => !!(panel && panel.visible), reveal: () => open(context), onDeleted,
+  }, odoo.claudeBinary);
+}
+
+let pendingDbs = false;  // abrir el panel 🗄️ Bases cuando el visor termine de cargar
+function showDatabases(context) {
+  if (panel) { panel.reveal(vscode.ViewColumn.Beside); post({ type: 'openDbs' }); }
+  else { pendingDbs = true; open(context); }
+}
+
+// Se eliminaron chats: si era el que se está viendo, salta al más reciente
+function onDeleted(files) {
+  if (watcher && files.includes(watcher.file)) {
+    pinned = false;
+    const latest = listSessions(projectDir())[0];
+    if (latest) watch(latest.file);
+    else { stopWatching(false); post({ type: 'session', file: null, title: 'Chats', pinned: false }); }
+  }
+  post({ type: 'chatsChanged' });
 }
 
 function deactivate() { stopWatching(); }
@@ -90,14 +113,29 @@ async function onMessage(context, m) {
       actions: [{ label: '💬 Nuevo chat de Claude', cmd: 'newChat' }] });
     startFollowing();
     odoo.viewerReady();
+    post({ type: 'mode', mode: claude.currentMode() });
+    post({ type: 'askState', running: claude.isAsking(), quiet: true });
+    for (const req of claude.pendingApprovals()) post({ type: 'approval', req });
+    if (pendingDbs) { pendingDbs = false; post({ type: 'openDbs' }); }
   }
+  if (m.cmd === 'stopAsk') claude.stopAsk();
+  if (m.cmd === 'approve') claude.respond(m);
+  if (m.cmd === 'setMode') claude.setMode(m.mode);
+  if (m.cmd === 'listChats') post({ type: 'chats', ...claude.chatList(m.dir), viewing: watcher && watcher.file });
+  if (m.cmd === 'openChat' && m.file) openSession(context, m.file);
+  if (m.cmd === 'followLatest') { pinned = false; const latest = listSessions(projectDir())[0]; if (latest) watch(latest.file); }
+  if (m.cmd === 'resumeChat' && m.file) claude.resumeFile(m.file, m.cwd);
+  if (m.cmd === 'deleteChats' && Array.isArray(m.files)) await claude.deleteChats(m.files);
+  if (m.cmd === 'attachPaths' && Array.isArray(m.paths)) post({ type: 'attachments', items: claude.describeAttachments(m.paths) });
+  if (m.cmd === 'pickAttach') post({ type: 'attachments', items: await claude.pickAttachments() });
   if (m.cmd && m.cmd.startsWith('odoo')) odoo.onViewerMessage(m);
   if (m.cmd === 'pick') pickSession(context);
   if (m.cmd === 'newChat') claude.newChat();
   if (m.cmd === 'claudePanel') vscode.commands.executeCommand('workbench.view.extension.agentViewerClaude');
   if (m.cmd === 'guide') openGuide(context);
   if (m.cmd === 'installClaude') claude.installClaude();
-  if (m.cmd === 'askClaude' && m.text) m.mode === 'here' ? claude.askHere(m.text, watcher && watcher.file) : claude.askInChat(m.text);
+  if (m.cmd === 'askClaude' && (m.text || (m.attachments || []).length))
+    m.mode === 'here' ? claude.askHere({ text: m.text, attachments: m.attachments }, watcher && watcher.file) : claude.askInChat(m.text);
   if (m.cmd === 'openFile' && m.path) {
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(m.path));

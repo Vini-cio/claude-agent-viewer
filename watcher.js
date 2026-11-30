@@ -170,7 +170,10 @@ function readConversation(file) {
     let e; try { e = JSON.parse(line); } catch (_) { continue; }
     const v = convert(e, null);
     if (!v) continue;
-    if (v.type === 'viewer_prompt') out.push({ role: 'user', text: v.prompt.slice(0, 20000), ts: v._ts });
+    if (v.type === 'viewer_prompt') {
+      const imgs = Array.isArray(e.message.content) ? e.message.content.filter(b => b.type === 'image').length : 0;
+      out.push({ role: 'user', text: v.prompt.slice(0, 20000), ts: v._ts, images: imgs });
+    }
     if (v.type === 'assistant' && !e.isSidechain) for (const b of v.message.content) if (b.type === 'text' && b.text.trim()) out.push({ role: 'claude', text: b.text.slice(0, 20000), ts: v._ts });
   }
   return out.slice(-300);

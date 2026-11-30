@@ -2,7 +2,7 @@
   "name": "claude-agent-viewer",
   "displayName": "Agent Viewer for Claude Code + Odoo",
   "description": "Watch Claude Code work as animated robots, talk to Claude, browse chats, usage & limits — plus Odoo tools: module checks with quick fixes, test runner, OCA helper, module map. | Mira a Claude Code trabajar como robots animados, habla con Claude, ve tus chats, consumo y límites — más herramientas de Odoo.",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -195,6 +195,18 @@
         "category": "Agent Viewer"
       },
       {
+        "command": "agentViewer.deleteChat",
+        "title": "Eliminar chat",
+        "category": "Agent Viewer",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "odooKit.databases",
+        "title": "Odoo: bases de datos (crear, duplicar, copia de seguridad…)",
+        "category": "Agent Viewer",
+        "icon": "$(database)"
+      },
+      {
         "command": "claudeAgentViewer.guide",
         "title": "Guía de funciones (English / Español)",
         "category": "Agent Viewer",
@@ -292,6 +304,14 @@
         {
           "command": "odooKit.askClaudeFix",
           "when": "false"
+        },
+        {
+          "command": "agentViewer.deleteChat",
+          "when": "false"
+        },
+        {
+          "command": "odooKit.databases",
+          "when": "claudeAgentViewer.odoo"
         }
       ],
       "explorer/context": [
@@ -353,6 +373,11 @@
           "group": "1_more@3"
         },
         {
+          "command": "odooKit.databases",
+          "when": "view == odooKit.runs",
+          "group": "1_more@4"
+        },
+        {
           "command": "odooKit.ocaCheck",
           "when": "view == odooKit.runs",
           "group": "2_oca@1"
@@ -408,6 +433,26 @@
           "command": "agentViewer.resumeInTerminal",
           "when": "view == agentViewer.chats && viewItem == claudeSession",
           "group": "inline@2"
+        },
+        {
+          "command": "agentViewer.deleteChat",
+          "when": "view == agentViewer.chats && viewItem == claudeSession",
+          "group": "inline@3"
+        },
+        {
+          "command": "agentViewer.openSession",
+          "when": "view == agentViewer.chats && viewItem == claudeSession",
+          "group": "1_chat@1"
+        },
+        {
+          "command": "agentViewer.resumeInTerminal",
+          "when": "view == agentViewer.chats && viewItem == claudeSession",
+          "group": "1_chat@2"
+        },
+        {
+          "command": "agentViewer.deleteChat",
+          "when": "view == agentViewer.chats && viewItem == claudeSession",
+          "group": "9_delete@1"
         }
       ]
     },
@@ -439,20 +484,25 @@
           "default": "",
           "description": "Odoo: archivo .conf. Vacío = el primer .conf con [options] en la raíz del workspace."
         },
-        "agentViewer.askPermissionMode": {
+        "odooKit.serverUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Odoo: URL del servidor para el panel 🗄️ Bases (p. ej. http://localhost:8069). Vacío = la de la conexión de Claude o el http_port del .conf."
+        },
+        "agentViewer.mode": {
           "type": "string",
           "enum": [
-            "default",
-            "acceptEdits",
-            "plan"
+            "manual",
+            "approve",
+            "auto"
           ],
-          "default": "default",
+          "default": "approve",
           "enumDescriptions": [
-            "Claude responde y propone cambios, pero las acciones que necesitan tu aprobación (editar archivos, ejecutar comandos) se rechazan: para aprobarlas usa 💬 Chat.",
-            "Claude puede editar archivos del proyecto sin preguntar (los comandos de terminal siguen necesitando aprobación).",
-            "Claude solo planifica: analiza y propone un plan sin tocar nada."
+            "📝 Manual: Claude solo planifica (modo plan). Cuando apruebas su plan, sigue con aprobación.",
+            "✋ Con aprobación: cada edición o comando te lo pregunta el robot con los carteles ✓ Sí / ✗ No.",
+            "🚀 Auto: Claude edita y ejecuta sin preguntar (la extensión aprueba todo salvo sus preguntas)."
           ],
-          "description": "Permisos de Claude cuando le escribes desde el visor con ⚡ Aquí (sin ventana para aprobar)."
+          "description": "Qué puede hacer Claude cuando le escribes desde el visor con ⚡ Aquí. También se cambia con el selector junto al cuadro de texto."
         }
       }
     },
@@ -497,7 +547,7 @@
     "viewsWelcome": [
       {
         "view": "odooKit.runs",
-        "contents": "Ejecuta Odoo sobre tu base de PRUEBAS y mira el resultado aquí y en el visor de agentes.\n[🧪 Ejecutar tests](command:odooKit.test)\n[🔄 Actualizar módulo](command:odooKit.update)\n\nHerramientas:\n[🗺️ Mapa de módulos y modelos](command:odooKit.map)\n[✅ Revisión OCA](command:odooKit.ocaCheck)\n[🔌 Conectar Claude con mi Odoo](command:odooKit.connect)\n[🧩 Instalar el plugin odoo-kit en Claude Code](command:odooKit.installClaudePlugin)\n[🤖 Abrir el visor de agentes](command:claudeAgentViewer.open)"
+        "contents": "Ejecuta Odoo sobre tu base de PRUEBAS y mira el resultado aquí y en el visor de agentes.\n[🧪 Ejecutar tests](command:odooKit.test)\n[🔄 Actualizar módulo](command:odooKit.update)\n\nHerramientas:\n[🗺️ Mapa de módulos y modelos](command:odooKit.map)\n[✅ Revisión OCA](command:odooKit.ocaCheck)\n[🔌 Conectar Claude con mi Odoo](command:odooKit.connect)\n[🗄️ Bases de datos](command:odooKit.databases)\n[🧩 Instalar el plugin odoo-kit en Claude Code](command:odooKit.installClaudePlugin)\n[🤖 Abrir el visor de agentes](command:claudeAgentViewer.open)"
       },
       {
         "view": "agentViewer.chats",

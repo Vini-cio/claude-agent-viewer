@@ -142,6 +142,68 @@
   .diff .del { color: #ff8b8b; background: rgba(255,107,107,.08); display: block; }
   .diff .add { color: #6fe0a8; background: rgba(63,207,142,.08); display: block; }
   .log { color: var(--err); font-size: 12px; }
+
+  /* ---------- barra superior compacta y menú ⋯ ---------- */
+  .btn.sess { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seg { display: inline-flex; } .seg .btn:first-child { border-radius: 7px 0 0 7px; } .seg .btn:last-child { border-radius: 0 7px 7px 0; margin-left: -1px; }
+  .menuwrap { position: relative; }
+  #menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 230px; display: none; flex-direction: column; padding: 6px;
+          background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); backdrop-filter: blur(8px); z-index: 9; }
+  #menu.open { display: flex; }
+  .mi { background: none; border: 0; color: var(--text); text-align: left; font: inherit; font-size: 12.5px; padding: 6px 9px; border-radius: 6px; cursor: pointer; flex: 1; }
+  .mi:hover:not(:disabled) { background: #1a2644; } .mi:disabled { opacity: .4; cursor: default; }
+  .mrow { display: flex; align-items: center; gap: 4px; }
+  #menu hr { border: 0; border-top: 1px solid var(--border); margin: 5px 2px; width: auto; }
+
+  /* ---------- barra de prompt: adjuntos, modo, detener ---------- */
+  #bar { flex-wrap: wrap; align-items: stretch; }
+  #atts { flex-basis: 100%; display: none; gap: 6px; flex-wrap: wrap; padding: 2px 2px 4px; }
+  .att { position: relative; display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 4px 24px 4px 4px; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; font-size: 11.5px; }
+  .att img { width: 40px; height: 40px; object-fit: cover; border-radius: 5px; }
+  .att .ico { font-size: 20px; width: 30px; text-align: center; }
+  .att .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .att .x { position: absolute; top: 2px; right: 2px; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 4px; }
+  .att .x:hover { color: var(--err); }
+  .askbtn.icon { padding: 0 10px; font-size: 15px; }
+  select.askbtn { padding: 0 6px; max-width: 150px; }
+  .askbtn.here.stop { background: var(--err); border-color: var(--err); }
+  #drop { position: fixed; inset: 12px; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+          border: 2px dashed var(--accent); border-radius: 16px; background: rgba(217,119,79,.12); font-size: 18px; font-weight: 700; pointer-events: none; }
+  #drop small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  body.dropping #drop { display: flex; }
+  .msg .atts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .msg .atts img { max-width: 140px; max-height: 100px; border-radius: 6px; border: 1px solid #6b3c26; }
+  .msg .atts span { font-size: 11.5px; background: rgba(0,0,0,.25); padding: 2px 7px; border-radius: 10px; }
+
+  /* ---------- panel: chats, bases, aprobaciones ---------- */
+  .search, .wide { width: 100%; margin: 4px 0 8px; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); font: inherit; font-size: 12.5px; }
+  .crow { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; border: 1px solid transparent; }
+  .crow:hover { background: var(--bg2); }
+  .crow.viewing { border-color: var(--root); }
+  .crow.sel { background: #1a2644; }
+  .crow .cmain { flex: 1; min-width: 0; cursor: pointer; }
+  .crow .ct { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow .cm { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow .cacts { display: flex; gap: 2px; flex: none; opacity: .55; } .crow:hover .cacts { opacity: 1; }
+  .ib { background: none; border: 1px solid transparent; border-radius: 6px; cursor: pointer; padding: 3px 5px; font-size: 13px; color: var(--text); }
+  .ib:hover { border-color: var(--border); background: var(--bg); } .ib.del:hover { border-color: var(--err); }
+  .bulk { display: none; align-items: center; gap: 8px; padding: 6px 8px; margin-bottom: 6px; border-radius: 8px; background: #2a1620; border: 1px solid #6b2c3c; font-size: 12px; }
+  .bulk.show { display: flex; } .bulk span { flex: 1; }
+  .tag { font-size: 10.5px; padding: 1px 6px; border-radius: 8px; background: #1a2644; color: var(--root); margin-left: 4px; }
+  .btn.yes { background: #123826; border-color: var(--ok); color: #8ff0c0; font-weight: 700; }
+  .btn.no { background: #3a1418; border-color: var(--err); color: #ffb0b0; font-weight: 700; }
+  .actions.big .btn { padding: 8px 14px; font-size: 13px; }
+  .ask-q { border-left: 3px solid #f2b84b; }
+  .opts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+  .btn.opt { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; }
+  .btn.opt small { color: var(--muted); font-size: 11.5px; } .btn.opt.on { border-color: var(--ok); background: #123826; }
+  .plan { padding: 8px 10px; border-radius: 6px; background: var(--code); border: 1px solid var(--border); font-size: 13px; max-height: 50vh; overflow: auto; }
+  .dbcard { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 7px; background: var(--code); }
+  .dbcard.test { border-color: #4b8a6e; }
+  .dbcard .dn { font-weight: 700; font-size: 13.5px; display: flex; gap: 6px; align-items: center; }
+  .dbcard .dacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .dbcard .dacts .btn { padding: 3px 7px; font-size: 11.5px; }
+  .errbox { padding: 10px; border-radius: 8px; border: 1px solid var(--err); background: #2a1418; font-size: 12.5px; margin: 8px 0; }
 </style>
 </head>
 <body>
@@ -155,23 +217,30 @@
   <span id="limits"></span>
   <div class="grow"></div>
   <div class="btns">
-    <button class="btn vsonly" id="session" title="Elegir otra sesión de Claude Code">Sesión…</button>
+    <button class="btn vsonly sess" id="session" title="Tus chats de Claude: abrir, continuar en la terminal o eliminar">🗂️ Chats ▾</button>
     <button class="btn vsonly" id="chatBtn" title="Conversación completa de este chat (aquí lees las respuestas de ⚡ Aquí)">💬 Conversación</button>
-    <button class="btn vsonly" id="claudePanel" title="Panel Claude: chats por proyecto, agentes y automatizaciones, consumo y límites">🗂️ Chats</button>
-    <button class="btn vsonly" id="guide" title="Guía de todas las funciones (English / Español)">❓</button>
-    <button class="btn vsonly" id="newChat" title="Abrir un chat nuevo de Claude Code">💬 Nuevo chat</button>
-    <button class="btn odoo odooonly" id="oTest" title="Ejecutar los tests de un módulo en tu base de pruebas">🧪 Tests</button>
-    <button class="btn odoo odooonly" id="oMap" title="Mapa de módulos y modelos">🗺️ Mapa</button>
-    <button class="btn odoo odooonly" id="oConnect" title="Darle a Claude acceso de solo lectura a tu Odoo">🔌 Conectar</button>
-    <button class="btn on" id="vGraph">Escena</button>
-    <button class="btn" id="vTree">Árbol</button>
-    <button class="btn" id="fit" title="Volver a encuadrar todo">Centrar</button>
-    <button class="btn" id="replay" disabled title="Repetir la última ejecución como video">▶ Repetir</button>
-    <select class="btn" id="speed" title="Velocidad de repetición">
-      <option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option>
-    </select>
-    <button class="btn" id="save" disabled title="Guardar la ejecución (.jsonl)">Guardar</button>
-    <button class="btn" id="open" title="Abrir una ejecución guardada">Abrir</button>
+    <button class="btn odoo odooonly" id="dbBtn" title="Bases de datos de Odoo: crear, duplicar, copia de seguridad, restaurar…">🗄️ Bases</button>
+    <span class="seg"><button class="btn on" id="vGraph">Escena</button><button class="btn" id="vTree">Árbol</button></span>
+    <span class="menuwrap">
+      <button class="btn" id="more" title="Más opciones">⋯</button>
+      <div id="menu">
+        <button class="mi vsonly" id="newChat" title="Abrir un chat nuevo de Claude Code">💬 Nuevo chat</button>
+        <button class="mi" id="fit" title="Volver a encuadrar todo">🎯 Centrar</button>
+        <div class="mrow"><button class="mi" id="replay" disabled title="Repetir la última ejecución como video">▶ Repetir</button>
+          <select class="btn" id="speed" title="Velocidad de repetición">
+            <option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option>
+          </select></div>
+        <button class="mi" id="save" disabled title="Guardar la ejecución (.jsonl)">💾 Guardar</button>
+        <button class="mi" id="open" title="Abrir una ejecución guardada">📂 Abrir</button>
+        <hr class="odooonly">
+        <button class="mi odooonly" id="oTest" title="Ejecutar los tests de un módulo en tu base de pruebas">🧪 Tests de un módulo</button>
+        <button class="mi odooonly" id="oMap" title="Mapa de módulos y modelos">🗺️ Mapa de módulos</button>
+        <button class="mi odooonly" id="oConnect" title="Darle a Claude acceso de solo lectura a tu Odoo">🔌 Conectar Claude con Odoo</button>
+        <hr class="vsonly">
+        <button class="mi vsonly" id="claudePanel" title="Panel Claude: chats por proyecto, agentes y automatizaciones, consumo y límites">📊 Panel de consumo</button>
+        <button class="mi vsonly" id="guide" title="Guía de todas las funciones (English / Español)">❓ Guía</button>
+      </div>
+    </span>
     <input type="file" id="file" accept=".jsonl,.json,.txt" hidden>
   </div>
 </div>
@@ -182,8 +251,16 @@
 <div id="toasts"></div>
 <div id="panel"><button class="btn x" id="close">✕</button><div id="pbody"></div></div>
 
+<div id="drop">📎 Suelta aquí para adjuntar<small>Desde el explorador de VS Code, mantén Shift al soltar</small></div>
 <form id="bar">
-  <textarea id="prompt" rows="1" placeholder="Pídele algo a Claude… (Cmd/Ctrl+Enter para enviar)"></textarea>
+  <div id="atts"></div>
+  <textarea id="prompt" rows="1" placeholder="Pídele algo a Claude… (Enter envía · Shift+Enter, nueva línea)"></textarea>
+  <button type="button" class="askbtn icon vsonly" id="attach" title="Adjuntar archivos o imágenes (también puedes pegarlas con Cmd/Ctrl+V o arrastrarlas)">📎</button>
+  <select class="askbtn vsonly" id="mode" title="Qué puede hacer Claude con ⚡ Aquí">
+    <option value="manual" title="Claude solo planifica; cuando apruebas el plan, sigue con aprobación">📝 Manual</option>
+    <option value="approve" title="Cada edición o comando te lo pregunta el robot con ✓ Sí / ✗ No">✋ Con aprobación</option>
+    <option value="auto" title="Claude edita y ejecuta sin preguntar">🚀 Auto</option>
+  </select>
   <button id="run">Ejecutar</button>
   <button type="button" class="askbtn" id="askChat" title="Copia el mensaje y abre el chat de Claude Code en VS Code">💬 Chat</button>
   <button type="button" class="askbtn here" id="askHere" title="Continúa esta sesión aquí mismo (claude --resume): verás a los robots trabajar en vivo">⚡ Aquí</button>
@@ -209,6 +286,9 @@ let pending = [];         // eventos en vivo que llegan mientras se repite una e
 const odooInfo = new Map();     // tool_use_id de una edición de Claude → {module, category, icon, label, update, file}
 const odooFileProblems = new Map(); // archivo → avisos de la última revisión
 let camTarget = null;           // doble clic en un robot: la cámara se acerca a él
+let approvals = [];             // pedidos de permiso de Claude pendientes (⚡ Aquí), en orden de llegada
+let asking = false;             // Claude está respondiendo un mensaje enviado con ⚡ Aquí
+let atts = [];                  // adjuntos del próximo mensaje
 
 // Quita bloques que el editor agrega al mensaje (selección, archivo abierto, recordatorios)
 const cleanPrompt = t => String(t || '').replace(/<(ide_selection|ide_opened_file|system-reminder|pasted_content)[^>]*>[\s\S]*?<\/\1>/g, '').trim();
@@ -258,7 +338,14 @@ function handle(ev) {
   if (ev.type === 'viewer_prompt') {
     const root = S.nodes.get('root'); root.prompt = cleanPrompt(ev.prompt); showAsk(root.prompt);
   }
-  if (ev.type === 'viewer_title') { S.title = ev.title; $('#session').textContent = ev.title + ' ▾'; }
+  if (ev.type === 'viewer_title') { S.title = ev.title; setSessionLabel(ev.title); }
+  // qué hizo el principal por última vez (para saber si terminó con una pregunta)
+  if (!ev.parent_tool_use_id) {
+    const c = ev.message && Array.isArray(ev.message.content) ? ev.message.content : [];
+    if (ev.type === 'viewer_prompt') S.lastKind = 'prompt';
+    if (ev.type === 'assistant') { if (c.some(b => b.type === 'tool_use')) S.lastKind = 'tool'; else if (c.some(b => b.type === 'text' && b.text.trim())) S.lastKind = 'text'; }
+    if (ev.type === 'user' && c.some(b => b.type === 'tool_result')) S.lastKind = 'result';
+  }
   if (ev.type === 'viewer_agent_meta') {
     S.metas.set(ev.id, ev);
     const n = S.nodes.get(ev.id); if (n) applyMeta(n, ev);
@@ -456,7 +543,7 @@ function autoFit(k) {
   for (const id of S.order) {
     const a = S.nodes.get(id), s = a.scale;
     x0 = Math.min(x0, a.tx - 200 * s); x1 = Math.max(x1, a.tx + 340 * s);
-    y0 = Math.min(y0, a.ty - 175 * s); y1 = Math.max(y1, a.ty + ((a.id === 'root' && S.odooPill) ? 195 : 150) * s);
+    y0 = Math.min(y0, a.ty - (sign && sign.owner === a ? 215 : 175) * s);  // sitio para los carteles y1 = Math.max(y1, a.ty + ((a.id === 'root' && S.odooPill) ? 195 : 150) * s);
   }
   const top = uiTop, bottom = (tl ? tl.h : 0) + barSpace + 10, panelW = (openNode && W > 900) ? 440 : 0;
   const s = Math.max(.25, Math.min(1.2, (W - panelW - chatW - 20) / (x1 - x0), (H - top - bottom) / (y1 - y0)));
@@ -613,6 +700,8 @@ function drawRobot(g, a, now) {
   else if (working && a.busy) { R = -2.2 + Math.sin(now / 130 + ph) * .35; L = .55 + Math.sin(now / 260 + ph) * .15; }
   else if (thinking) { R = -2.75 + Math.sin(now / 90) * .08; }
   if (alarm) { L = 2.4 + Math.sin(now / 70) * .25; R = -2.4 - Math.sin(now / 70) * .25; }  // manos a la cabeza
+  if (sign && sign.owner === a) { L = 2.35 + Math.sin(now / 260) * .04; R = -2.35 + Math.sin(now / 260) * .04; }  // sujeta los carteles
+  a.fl = fl;
   drawArm(g, -1, L, col); drawArm(g, 1, R, col);
 
   // cuello y cabeza
@@ -823,7 +912,70 @@ function speech(g, a, text, style, alpha, age) {
   g.restore();
 }
 
+// ---------- Carteles ✓ Sí / ✗ No: Claude pide permiso (o terminó con una pregunta) ----------
+let sign = null;   // {owner, kind: 'approval'|'question'|'quick', req}
+function approvalOwner() {
+  const r = approvals[0]; if (!r || !S) return null;
+  const t = r.toolUseId && S.nodes.get(r.toolUseId);
+  return (t && S.nodes.get(t.parent)) || S.nodes.get('root');
+}
+function signState() {
+  if (!VS || !S || replayTimer) return null;
+  const r = approvals[0];
+  if (r) return { owner: approvalOwner(), req: r, kind: r.tool === 'AskUserQuestion' ? 'question' : 'approval' };
+  if (quickQuestion()) return { owner: S.nodes.get('root'), kind: 'quick' };
+  return null;
+}
+// El último texto de Claude en el turno termina en pregunta y está en reposo
+function quickQuestion() {
+  if (asking || S.quickDone || S.lastKind !== 'text') return false;
+  const root = S.nodes.get('root');
+  if (root.status === 'run' && Date.now() - S.last < 3000) return false;
+  const t = root.texts[root.texts.length - 1];
+  return !!t && /\?$/.test(t.trim().replace(/[\s*_`)\]"'»”]+$/, ''));
+}
+function drawSigns(g, now) {
+  if (!sign || !sign.owner) return;
+  const a = sign.owner, sc = scl(a), oy = a.y + ((a.fl || 0) - 8) * sc, wob = Math.sin(now / 260) * 2, h = 34;
+  const boards = sign.kind === 'question'
+    ? [{ x: 0, y: -122, w: 128, text: '💬 Responder', col: COL.root, act: 'open' }]
+    : [{ x: -62, y: -114 + wob, w: 72, text: '✓ Sí', col: COL.ok, act: 'yes' }, { x: 62, y: -114 - wob, w: 72, text: '✗ No', col: COL.err, act: 'no' }];
+  g.save(); g.translate(a.x, oy); g.scale(sc, sc);
+  for (const bd of boards) {
+    const hov = hover && hover.kind === 'sign' && hover.act === bd.act;
+    g.strokeStyle = '#cfd8ee'; g.lineWidth = 3.5; g.lineCap = 'round';   // palo desde la mano
+    for (const s of (bd.x ? [Math.sign(bd.x)] : [-1, 1])) { g.beginPath(); g.moveTo(s * 34.5, -8); g.lineTo(bd.x ? bd.x : s * bd.w / 3, bd.y + h / 2); g.stroke(); }
+    roundRect(g, bd.x - bd.w / 2, bd.y - h / 2, bd.w, h, 8);
+    g.fillStyle = hov ? bd.col : '#0e1426'; g.shadowColor = bd.col; g.shadowBlur = hov ? 20 : 10 + 4 * Math.sin(now / 300); g.fill(); g.shadowBlur = 0;
+    g.lineWidth = 2.5; g.strokeStyle = bd.col; g.stroke();
+    g.fillStyle = hov ? '#0b1020' : bd.col; g.font = `800 15px ${SANS}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(bd.text, bd.x, bd.y + 1);
+    hits.push({ space: 'w', node: { kind: 'sign', act: bd.act, quick: sign.kind === 'quick', req: sign.req }, x: a.x + (bd.x - bd.w / 2) * sc, y: oy + (bd.y - h / 2) * sc, w: bd.w * sc, h: h * sc });
+  }
+  if (sign.kind !== 'quick' && approvals.length > 1) {  // cola de pedidos
+    const t = `1/${approvals.length}`; g.font = `700 12px ${SANS}`; const w = g.measureText(t).width + 14;
+    roundRect(g, -w / 2, -124, w, 20, 10); g.fillStyle = '#f2b84b'; g.fill();
+    g.fillStyle = '#0b1020'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, -113);
+  }
+  g.restore();
+}
+function describeReq(r) {
+  const i = r.input || {}, file = i.file_path || i.notebook_path, base = file ? String(file).split(/[\\/]/).pop() : '';
+  if (/^(Edit|MultiEdit|NotebookEdit)$/.test(r.tool)) return `¿Aplico este cambio en ${base}?`;
+  if (r.tool === 'Write') return `¿Escribo ${base}?`;
+  if (r.tool === 'Bash') return `¿Ejecuto este comando? ${String(i.command || '').replace(/\s+/g, ' ').slice(0, 90)}`;
+  if (r.tool === 'ExitPlanMode') return '¿Sigo con este plan?';
+  if (r.tool === 'AskUserQuestion') return ((i.questions || [])[0] || {}).question || 'Tengo una pregunta';
+  if (r.tool === 'WebFetch') return `¿Abro ${i.url}?`;
+  if (r.tool === 'WebSearch') return `¿Busco "${i.query}"?`;
+  if (/^(Agent|Task)$/.test(r.tool)) return `¿Lanzo un subagente? ${i.description || ''}`;
+  return `¿Uso ${r.tool.replace(/^mcp__/, '').replace(/__/g, ' · ')}? ${summarize(i).slice(0, 70)}`;
+}
+
 function drawBubble(g, a, now) {
+  if (sign && sign.owner === a && sign.kind !== 'quick') {  // globo del pedido de permiso
+    speech(g, a, describeReq(sign.req), { bg: '#fff6dc', fg: '#3a2a00', border: '#f2b84b', shadow: 'rgba(242,184,75,.5)', blur: 16, mark: '#f2b84b' }, 1, 1);
+    return;
+  }
   // una alerta de Odoo se muestra unos segundos en un globo rojo, sin borrar lo que dijo el agente
   if (a.alert && now - a.alert.t < 6500) {
     const age = (now - a.alert.t) / 1000;
@@ -959,10 +1111,12 @@ function draw(now) {
   if (!S) { tl = null; return; }
   g.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (W / 2 - cam.x * cam.s), dpr * (H / 2 - cam.y * cam.s));
   const agents = S.order.map(id => S.nodes.get(id));
+  sign = signState();
   for (const a of agents) if (a.parent) drawCable(g, a, now);
   for (const a of agents) drawLabels(g, a, now);
   for (const a of agents) drawRobot(g, a, now);
   for (const a of agents) drawCards(g, a, now);
+  drawSigns(g, now);
   drawFx(g, now);
   drawOdooTurn(g, now);
   for (const a of agents) drawBubble(g, a, now);
@@ -1021,6 +1175,7 @@ let mouse = null, mouseW = null;
 function drawTooltip(g) {
   if (!hover || !mouse || drag) return;
   const n = hover, lines = [];
+  if (n.kind === 'sign') return;
   if (n.kind === 'action') {
     lines.push([n.label + ' en tu base de pruebas', '#c39bff', 600]);
     lines.push([n.modules.join(', '), COL.text, 400]);
@@ -1127,7 +1282,13 @@ cv.addEventListener('pointerup', e => {
   cv.classList.remove('drag');
   if (drag && !drag.moved) {
     const n = hit(e.clientX, e.clientY);
-    if (n && n.kind === 'action') { VS && VS.postMessage({ cmd: 'odooRun', action: n.action, modules: n.modules }); toast('▶️', `${n.label}: ${n.modules.join(', ')}`); }
+    if (n && n.kind === 'sign') {
+      if (n.quick) sendQuick(n.act === 'yes' ? 'Sí, adelante.' : 'No, déjalo así.');
+      else if (n.act === 'open') openApproval();
+      else respondApproval(n.req, n.act === 'yes' ? 'yes' : 'no');
+    }
+    else if (n && n.kind === 'agent' && sign && sign.kind !== 'quick' && sign.owner === n) openApproval();
+    else if (n && n.kind === 'action') { VS && VS.postMessage({ cmd: 'odooRun', action: n.action, modules: n.modules }); toast('▶️', `${n.label}: ${n.modules.join(', ')}`); }
     else if (n && n.kind === 'odooTurn') openPanel(S.nodes.get('root'));
     else n ? openPanel(n) : closePanel();
   }
@@ -1339,7 +1500,15 @@ $('#bar').onsubmit = e => {
   };
   es.onerror = () => stopAll();  // evita que EventSource se reconecte y relance el prompt
 };
-$('#prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); VS ? askClaude('here') : $('#bar').requestSubmit(); } });
+// Enter envía (con ⚡ Aquí en VS Code); Shift+Enter hace un salto de línea; no interrumpe a un IME que está componiendo
+$('#prompt').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+  e.preventDefault();
+  if (VS) { if (!asking) askClaude('here'); }
+  else if (!es && !replayTimer) $('#bar').requestSubmit();
+});
+function growPrompt() { const p = $('#prompt'); p.style.height = 'auto'; p.style.height = Math.min(160, p.scrollHeight) + 'px'; }
+$('#prompt').addEventListener('input', growPrompt);
 
 function replay() {
   if (!rec || !rec.events.length) return;
@@ -1398,8 +1567,16 @@ function mdLite(text) {
     }).join('');
   }).join('');
 }
-function chatAdd(role, text, ts) {
+const ATT_MARK = '\n\nArchivos adjuntos (léelos antes de responder):';
+// files: adjuntos enviados desde el visor [{name, preview}]; images: nº de imágenes que trae el transcript
+function chatAdd(role, text, ts, files, images) {
   text = String(text || '').trim(); if (!text) return;
+  let paths = [];
+  if (role === 'user' && text.includes(ATT_MARK.trim())) {  // la lista de rutas adjuntas se muestra como fichas
+    const i = text.indexOf(ATT_MARK.trim());
+    paths = text.slice(i).split('\n').slice(1).filter(l => l.startsWith('- ')).map(l => l.slice(2));
+    text = text.slice(0, i).trim();
+  }
   const key = role === 'user' ? 'user|' + text.slice(0, 120) : role + '|' + (ts || '') + '|' + text.slice(0, 60);
   if (chatSeen.has(key)) return; chatSeen.add(key);
   const log = $('#chatlog'), empty = log.querySelector('.empty'); if (empty) empty.remove();
@@ -1408,6 +1585,18 @@ function chatAdd(role, text, ts) {
   m.append(el('div', 'who', role === 'user' ? '🧑 Tú' : '🤖 Claude'));
   const body = el('div'); if (role === 'user') body.textContent = text; else body.innerHTML = mdLite(text);
   m.append(body);
+  if ((files && files.length) || paths.length || images) {
+    const box = el('div', 'atts');
+    for (const f of files || []) {
+      if (f.preview && /^data:image\//.test(f.preview)) { const img = el('img'); img.src = f.preview; img.title = f.name; box.append(img); }
+      else box.append(el('span', null, '📎 ' + f.name));
+    }
+    if (!files || !files.length) {
+      for (const p of paths) box.append(el('span', null, '📎 ' + p.split(/[\\/]/).pop()));
+      if (images) box.append(el('span', null, `🖼️ ${images} imagen${images > 1 ? 'es' : ''}`));
+    }
+    m.append(box);
+  }
   if (ts) m.append(el('div', 'when', new Date(ts).toLocaleString()));
   m.dataset.ts = ts || Date.now();
   const after = [...log.querySelectorAll('.msg')].find(x => +x.dataset.ts > +m.dataset.ts);
@@ -1525,18 +1714,30 @@ function onOdooRun(m) {
 if (VS) {
   document.body.classList.add('vs');
   $('#hint').innerHTML = 'Escuchando tus sesiones de Claude Code…<br>Escribe algo en el chat de Claude: cada agente aparece como un robot y verás en vivo qué herramienta usa.';
-  $('#session').onclick = () => VS.postMessage({ cmd: 'pick' });
+  $('#session').onclick = () => openNode && openNode.kind === 'chats' ? closePanel() : openChats();
   window.addEventListener('message', e => {
     const m = e.data;
     if (m.type === 'session') {
       if (replayTimer) stopAll();
-      S = null; rec = null; pending = []; closePanel(); showAsk(null); chatReset();
-      $('#session').textContent = (m.title || 'Sesión') + (m.pinned ? ' 📌' : '') + ' ▾';
+      const keep = openNode && /^(chats|dbs|approval)$/.test(openNode.kind) ? openNode : null;
+      S = null; rec = null; pending = []; showAsk(null); chatReset();
+      if (!keep) closePanel();
+      sessPinned = !!m.pinned; viewingFile = m.file; setSessionLabel(m.title || 'Chats');
       VS.setState(Object.assign(VS.getState() || {}, { session: m.file, pinned: !!m.pinned }));
       $('#hint').style.display = ''; $('#stats').textContent = '';
+      if (keep && keep.kind === 'chats') requestChats();
     }
+    if (m.type === 'chats') { chatsData = m; renderChats(); }
+    if (m.type === 'chatsChanged' && openNode && openNode.kind === 'chats') requestChats();
+    if (m.type === 'attachments') { atts.push(...m.items); renderAtts(); }
+    if (m.type === 'mode') $('#mode').value = m.mode;
+    if (m.type === 'approval') onApproval(m.req);
+    if (m.type === 'approvalDone') onApprovalDone(m.id);
+    if (m.type === 'autoApproved') toast('🚀', 'Auto: ' + m.text);
+    if (m.type === 'openDbs') openDbs();
+    if (m.type === 'dbs') { dbsData = m; renderDbs(); }
     if (m.type === 'batch') m.events.forEach(ingest);
-    if (m.type === 'history') { m.items.forEach(it => chatAdd(it.role, it.text, it.ts)); }
+    if (m.type === 'history') { m.items.forEach(it => chatAdd(it.role, it.text, it.ts, null, it.images)); }
     if (m.type === 'odooMode') document.body.classList.toggle('odoo', !!m.on);
     if (m.type === 'odooTouch') odooInfo.set(m.id, m);
     if (m.type === 'odooCheck') onOdooCheck(m);
@@ -1548,11 +1749,13 @@ if (VS) {
       if (m.actions) { const acts = el('div', 'acts'); m.actions.forEach(a => { const b = el('button', 'btn', a.label); b.onclick = () => VS.postMessage({ cmd: a.cmd }); acts.append(b); }); h.append(acts); }
     }
     if (m.type === 'askState') {
-      $('#askHere').disabled = m.running; $('#askHere').textContent = m.running ? '⏳ Respondiendo…' : '⚡ Aquí';
-      document.body.classList.toggle('asking', !!m.running);
+      setAsking(!!m.running);
       if (m.running) { const log = $('#chatlog'); log.scrollTop = log.scrollHeight; }
-      if (!m.running) toast(m.ok ? '✅' : '⚠️', m.ok ? `Claude respondió${m.cost != null ? ` (costo estimado $${m.cost.toFixed(2)})` : ''}` + (m.denied ? ` · ${m.denied} acción(es) sin permiso: usa 💬 Chat para aprobarlas` : '')
-        : 'Claude no pudo terminar. Mira el visor o usa 💬 Chat.');
+      if (!m.running) {
+        approvals = []; if (openNode && openNode.kind === 'approval') closePanel();
+        if (!m.quiet) toast(m.ok ? '✅' : m.stopped ? '■' : '⚠️', m.ok ? `Claude respondió${m.cost != null ? ` (costo estimado $${m.cost.toFixed(2)})` : ''}` + (m.denied ? ` · ${m.denied} acción(es) rechazada(s)` : '')
+          : m.stopped ? 'Detenido.' : `Claude no pudo terminar: ${m.error || 'error desconocido'}`);
+      }
     }
     if (m.type === 'limits') showLimits(m.windows);
   });
@@ -1566,18 +1769,299 @@ $('#vGraph').onclick = () => { document.body.classList.remove('tree'); $('#vGrap
 $('#vTree').onclick = () => { document.body.classList.add('tree'); $('#vTree').classList.add('on'); $('#vGraph').classList.remove('on'); };
 $('#fit').onclick = () => { follow = true; camTarget = null; };
 function askClaude(mode) {
-  const text = $('#prompt').value.trim(); if (!text) return $('#prompt').focus();
-  VS.postMessage({ cmd: 'askClaude', text, mode });
-  if (mode === 'here') { toggleChat(true); chatAdd('user', text, null); toast('⚡', 'Enviado: Claude continúa este mismo chat; su respuesta completa aparece en 💬 Conversación.'); }
-  $('#prompt').value = '';
+  const text = $('#prompt').value.trim();
+  if (!text && !(mode === 'here' && atts.length)) return $('#prompt').focus();
+  if (mode === 'here' && asking) return;
+  const sent = mode === 'here' ? atts.map(a => ({ kind: a.kind, name: a.name, mime: a.mime, data: a.data, path: a.path })) : [];
+  VS.postMessage({ cmd: 'askClaude', text, mode, attachments: sent });
+  if (mode === 'here') {
+    toggleChat(true); chatAdd('user', text || 'Mira lo que te adjunto.', null, atts.slice());
+    toast('⚡', 'Enviado: Claude continúa este mismo chat; su respuesta completa aparece en 💬 Conversación.');
+    atts = []; renderAtts(); setAsking(true);
+  } else if (atts.length) toast('📎', 'Los adjuntos solo se envían con ⚡ Aquí.');
+  $('#prompt').value = ''; growPrompt();
 }
+// Respuesta rápida de los carteles (Claude terminó con una pregunta)
+function sendQuick(text) {
+  if (!VS || asking) return;
+  if (S) S.quickDone = true;
+  VS.postMessage({ cmd: 'askClaude', text, mode: 'here', attachments: [] });
+  toggleChat(true); chatAdd('user', text, null); setAsking(true);
+}
+function setAsking(on) {
+  asking = on;
+  const b = $('#askHere');
+  b.disabled = false; b.classList.toggle('stop', on);
+  b.textContent = on ? '■ Detener' : '⚡ Aquí';
+  b.title = on ? 'Detener la respuesta de Claude' : 'Continúa esta sesión aquí mismo (claude --resume): verás a los robots trabajar en vivo';
+  document.body.classList.toggle('asking', on);
+}
+let sessPinned = false, viewingFile = null;
+function setSessionLabel(title) { $('#session').textContent = '🗂️ ' + (title || 'Chats') + (sessPinned ? ' 📌' : '') + ' ▾'; $('#session').title = (title || '') + ' — tus chats: abrir, continuar o eliminar'; }
+
+// ---------- Adjuntos: pegar, arrastrar y 📎 ----------
+const IMG_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+function renderAtts() {
+  const box = $('#atts'); box.replaceChildren();
+  atts.forEach((a, i) => {
+    const t = el('div', 'att'); t.title = a.path || a.name;
+    if (a.preview) { const img = el('img'); img.src = a.preview; t.append(img); }
+    else t.append(el('span', 'ico', /\/$/.test(a.name) ? '📁' : '📄'));
+    t.append(el('span', 'nm', a.name));
+    const x = el('button', 'x', '✕'); x.type = 'button'; x.title = 'Quitar'; x.onclick = () => { atts.splice(i, 1); renderAtts(); };
+    t.append(x); box.append(t);
+  });
+  box.style.display = atts.length ? 'flex' : 'none';
+}
+const readAsDataURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+async function addFiles(files) {
+  for (const f of files) {
+    if (f.size > 50 * 1024 * 1024) { toast('⚠️', `${f.name}: demasiado grande (máx. 50 MB)`); continue; }
+    const url = await readAsDataURL(f), data = url.slice(url.indexOf(',') + 1);
+    const name = f.name || 'pegado.' + ((f.type.split('/')[1] || 'bin').replace('jpeg', 'jpg'));
+    if (IMG_TYPES.includes(f.type) && f.size <= 5 * 1024 * 1024) atts.push({ kind: 'image', name, mime: f.type, data, preview: url });
+    else atts.push({ kind: 'blob', name, data, preview: f.type.startsWith('image/') ? url : null });
+  }
+  renderAtts();
+}
+function uriToPath(u) {
+  try { const url = new URL(u); if (url.protocol !== 'file:') return null; let p = decodeURIComponent(url.pathname); if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1); return p; } catch (_) { return null; }
+}
+if (VS) {
+  $('#prompt').addEventListener('paste', e => {
+    const files = [...((e.clipboardData && e.clipboardData.files) || [])];
+    if (!files.length) return;
+    e.preventDefault(); addFiles(files);
+  });
+  let dragDepth = 0;
+  document.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dropping'); });
+  document.addEventListener('dragover', e => { e.preventDefault(); });
+  document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping'); } });
+  document.addEventListener('drop', e => {
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove('dropping');
+    const dt = e.dataTransfer; if (!dt) return;
+    const list = (dt.getData('application/vnd.code.uri-list') || dt.getData('text/uri-list') || '').split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
+    const paths = list.map(uriToPath).filter(Boolean);
+    if (paths.length) VS.postMessage({ cmd: 'attachPaths', paths });
+    else if (dt.files && dt.files.length) addFiles([...dt.files]);
+    $('#prompt').focus();
+  });
+}
+
+// ---------- Panel 🗂️ Chats ----------
+let chatsData = null, chatsDir = null, chatsQuery = '';
+const chatsSel = new Set();
+const agoTxt = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'ahora' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} d`; };
+function requestChats() { VS.postMessage({ cmd: 'listChats', dir: chatsDir }); }
+function openChats() {
+  openNode = { kind: 'chats' }; chatsSel.clear();
+  const b = $('#pbody'); b.replaceChildren(el('h2', null, '🗂️ Chats'));
+  const sel = el('select', 'wide'); sel.id = 'cProj';
+  sel.onchange = () => { chatsDir = sel.value; chatsSel.clear(); requestChats(); };
+  const q = el('input', 'search'); q.placeholder = '🔎 Buscar en títulos y mensajes…'; q.value = chatsQuery;
+  q.oninput = () => { chatsQuery = q.value; renderChatList(); };
+  const acts = el('div', 'actions');
+  acts.append(button('💬 Nuevo chat', () => VS.postMessage({ cmd: 'newChat' })), button('🔄 Seguir el más reciente', () => VS.postMessage({ cmd: 'followLatest' })));
+  const bulk = el('div', 'bulk'); bulk.id = 'cBulk';
+  const list = el('div'); list.id = 'cList'; list.append(el('div', 'sub', 'Cargando…'));
+  b.append(sel, q, acts, bulk, list);
+  $('#panel').classList.add('open');
+  requestChats();
+}
+function renderChats() {
+  if (!openNode || openNode.kind !== 'chats' || !chatsData) return;
+  const sel = $('#cProj'); sel.replaceChildren();
+  for (const p of chatsData.projects) { const o = el('option', null, `${p.name} · ${p.count} chats`); o.value = p.dir; o.title = p.cwd; o.selected = p.dir === chatsData.dir; sel.append(o); }
+  chatsDir = chatsData.dir;
+  renderChatList();
+}
+function renderChatList() {
+  const list = $('#cList'); if (!list || !chatsData) return;
+  const q = chatsQuery.trim().toLowerCase(), viewing = chatsData.viewing || viewingFile;
+  const rows = chatsData.sessions.filter(s => !q || ((s.title || '') + ' ' + (s.prompt || '') + ' ' + s.id).toLowerCase().includes(q));
+  for (const f of [...chatsSel]) if (!chatsData.sessions.some(s => s.file === f)) chatsSel.delete(f);
+  list.replaceChildren();
+  if (!rows.length) list.append(el('div', 'sub', q ? 'Ningún chat coincide con la búsqueda.' : 'Este proyecto no tiene chats.'));
+  for (const s of rows.slice(0, 200)) {
+    const busy = s.file === chatsData.asking, r = el('div', 'crow' + (s.file === viewing ? ' viewing' : '') + (chatsSel.has(s.file) ? ' sel' : ''));
+    const cb = el('input'); cb.type = 'checkbox'; cb.checked = chatsSel.has(s.file); cb.disabled = busy; cb.title = 'Seleccionar';
+    cb.onchange = () => { cb.checked ? chatsSel.add(s.file) : chatsSel.delete(s.file); r.classList.toggle('sel', cb.checked); renderBulk(); };
+    const main = el('div', 'cmain'); main.title = (s.prompt || '') + '\n\n' + s.id;
+    const t = el('div', 'ct', s.title || (s.prompt || s.id).slice(0, 80));
+    if (s.file === viewing) t.append(el('span', 'tag', '👁 en el visor'));
+    if (busy) t.append(el('span', 'tag', '⏳ respondiendo'));
+    main.append(t, el('div', 'cm', `${agoTxt(s.mtime)} · $${(s.cost || 0).toFixed(2)}${s.prompt && s.title ? ' · ' + s.prompt : ''}`));
+    main.onclick = () => VS.postMessage({ cmd: 'openChat', file: s.file });
+    const acts = el('div', 'cacts');
+    const ib = (txt, title, fn, cls) => { const x = el('button', 'ib' + (cls ? ' ' + cls : ''), txt); x.title = title; x.onclick = fn; return x; };
+    acts.append(ib('👁', 'Ver en el visor', () => VS.postMessage({ cmd: 'openChat', file: s.file })),
+                ib('⌨️', 'Continuar en la terminal', () => VS.postMessage({ cmd: 'resumeChat', file: s.file, cwd: chatsData.cwd })));
+    if (!busy) acts.append(ib('🗑️', 'Eliminar (va a la papelera)', () => VS.postMessage({ cmd: 'deleteChats', files: [s.file] }), 'del'));
+    r.append(cb, main, acts); list.append(r);
+  }
+  if (rows.length > 200) list.append(el('div', 'sub', `… y ${rows.length - 200} más: usa el buscador.`));
+  renderBulk(rows);
+}
+function renderBulk(rows) {
+  const bulk = $('#cBulk'); if (!bulk) return;
+  bulk.replaceChildren(); bulk.classList.toggle('show', chatsSel.size > 0);
+  if (!chatsSel.size) return;
+  bulk.append(el('span', null, `${chatsSel.size} seleccionado${chatsSel.size > 1 ? 's' : ''}`),
+    button('🗑️ Eliminar', () => VS.postMessage({ cmd: 'deleteChats', files: [...chatsSel] })),
+    button('Quitar selección', () => { chatsSel.clear(); renderChatList(); }));
+}
+
+// ---------- Pedidos de permiso (✋ Con aprobación / 📝 Manual) ----------
+function onApproval(req) {
+  if (approvals.some(a => a.id === req.id)) return;
+  approvals.push(req);
+  toast(req.tool === 'AskUserQuestion' ? '❓' : '✋', describeReq(req) + (S ? ' — responde en los carteles del robot' : ''));
+  // sin escena (vista Árbol o sin sesión) el pedido se abre directamente en el panel
+  if (!S || document.body.classList.contains('tree') || (openNode && openNode.kind === 'approval')) openApproval();
+}
+function onApprovalDone(id) {
+  const was = approvals[0] && approvals[0].id === id;
+  approvals = approvals.filter(a => a.id !== id);
+  if (openNode && openNode.kind === 'approval' && (was || openNode.id === id)) approvals.length ? openApproval() : closePanel();
+}
+function respondApproval(req, decision, answers) {
+  if (!req) return;
+  VS.postMessage({ cmd: 'approve', id: req.id, decision, answers });
+  toast(decision === 'no' ? '✗' : '✓', (decision === 'no' ? 'No: ' : 'Sí: ') + describeReq(req));
+  onApprovalDone(req.id);
+}
+function suggestionText(list) {
+  return (list || []).map(s => s.type === 'addRules' || s.type === 'replaceRules' ? (s.rules || []).map(r => r.toolName + (r.ruleContent ? `(${r.ruleContent})` : '')).join(', ')
+    : s.type === 'setMode' ? `modo ${s.mode}` : s.type === 'addDirectories' ? `carpetas ${(s.directories || []).join(', ')}` : s.type).join(' · ');
+}
+function openApproval() {
+  const r = approvals[0]; if (!r) return;
+  openNode = { kind: 'approval', id: r.id };
+  const b = $('#pbody'), i = r.input || {}; b.replaceChildren();
+  b.append(el('h2', null, r.tool === 'AskUserQuestion' ? '❓ Claude te pregunta' : '✋ Claude pide permiso'));
+  b.append(el('div', 'sub', r.tool + (approvals.length > 1 ? ` · 1 de ${approvals.length} pendientes` : '')));
+  if (r.tool === 'AskUserQuestion') { renderQuestions(b, r); $('#panel').classList.add('open'); return; }
+  b.append(el('div', 'txt ask-q', describeReq(r)));
+  if (r.reason) b.append(el('div', 'sub', typeof r.reason === 'string' ? r.reason : JSON.stringify(r.reason)));
+  const file = i.file_path || i.notebook_path;
+  if (file) {
+    b.append(el('div', 'file mono', file));
+    const o = el('button', 'btn open-file', '↗ Abrir en el editor'); o.onclick = () => VS.postMessage({ cmd: 'openFile', path: file }); b.append(o);
+  }
+  const diff = (oldS, newS) => {
+    const pre = el('pre', 'mono diff');
+    for (const l of String(oldS || '').split('\n')) pre.append(el('span', 'del', '- ' + l + '\n'));
+    for (const l of String(newS || '').split('\n')) pre.append(el('span', 'add', '+ ' + l + '\n'));
+    return pre;
+  };
+  if (r.tool === 'ExitPlanMode') { b.append(el('h3', null, 'Plan')); const p = el('div', 'plan'); p.innerHTML = mdLite(String(i.plan || '')); b.append(p); }
+  else if (i.old_string != null || i.new_string != null) { b.append(el('h3', null, 'Cambio')); b.append(diff(i.old_string, i.new_string)); }
+  else if (Array.isArray(i.edits)) { b.append(el('h3', null, `Cambios (${i.edits.length})`)); i.edits.forEach(x => b.append(diff(x.old_string, x.new_string))); }
+  else if (i.command) { b.append(el('h3', null, 'Comando')); if (i.description) b.append(el('div', 'sub', i.description)); b.append(el('pre', 'mono', '$ ' + i.command)); }
+  else if (i.content != null) { b.append(el('h3', null, 'Contenido')); b.append(el('pre', 'mono', String(i.content).slice(0, 8000))); }
+  else { b.append(el('h3', null, 'Detalle')); b.append(el('pre', 'mono', JSON.stringify(i, null, 2).slice(0, 8000))); }
+  const acts = el('div', 'actions big');
+  const yes = button('✓ Sí', () => respondApproval(r, 'yes')); yes.classList.add('yes'); acts.append(yes);
+  if (r.suggestions && r.suggestions.length) {
+    const al = button('✓ Sí, no volver a preguntar', () => respondApproval(r, 'always')); al.title = 'Permitir siempre: ' + suggestionText(r.suggestions); acts.append(al);
+  }
+  const no = button('✗ No', () => respondApproval(r, 'no')); no.classList.add('no'); acts.append(no);
+  b.append(acts);
+  if (r.suggestions && r.suggestions.length) b.append(el('div', 'sub', '"No volver a preguntar" permite: ' + suggestionText(r.suggestions)));
+  $('#panel').classList.add('open');
+}
+function renderQuestions(b, r) {
+  const qs = (r.input && r.input.questions) || [], answers = {};
+  const send = () => respondApproval(r, 'yes', answers);
+  qs.forEach(q => {
+    b.append(el('h3', null, q.header || 'Pregunta')); b.append(el('div', 'txt ask-q', q.question));
+    const box = el('div', 'opts');
+    (q.options || []).forEach(o => {
+      const btn = el('button', 'btn opt'); btn.append(el('b', null, o.label)); if (o.description) btn.append(el('small', null, o.description));
+      btn.onclick = () => {
+        if (q.multiSelect) { btn.classList.toggle('on'); answers[q.question] = [...box.querySelectorAll('.opt.on b')].map(x => x.textContent).join(', '); }
+        else { box.querySelectorAll('.opt').forEach(x => x.classList.remove('on')); btn.classList.add('on'); answers[q.question] = o.label; if (qs.length === 1) send(); }
+      };
+      box.append(btn);
+    });
+    const other = el('input', 'search'); other.placeholder = 'Otra respuesta…';
+    other.oninput = () => { if (other.value.trim()) answers[q.question] = other.value.trim(); };
+    other.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && other.value.trim()) { answers[q.question] = other.value.trim(); if (qs.every(x => answers[x.question])) send(); } };
+    box.append(other); b.append(box);
+  });
+  const acts = el('div', 'actions');
+  acts.append(button('Enviar respuesta', () => qs.every(q => answers[q.question]) ? send() : toast('❓', 'Responde todas las preguntas.')),
+              button('✗ No responder', () => respondApproval(r, 'no')));
+  b.append(acts);
+}
+
+// ---------- Panel 🗄️ Bases (Odoo) ----------
+let dbsData = null;
+function openDbs() {
+  openNode = { kind: 'dbs' };
+  if (!dbsData) $('#pbody').replaceChildren(el('h2', null, '🗄️ Bases de datos'), el('div', 'sub', 'Consultando el servidor de Odoo…'));
+  else renderDbs();
+  $('#panel').classList.add('open');
+  VS.postMessage({ cmd: 'odooDbList' });
+}
+function dbAct(action, name) { VS.postMessage({ cmd: 'odooDbAction', action, name }); }
+function renderDbs() {
+  if (!openNode || openNode.kind !== 'dbs' || !dbsData) return;
+  const d = dbsData, b = $('#pbody'); b.replaceChildren();
+  b.append(el('h2', null, '🗄️ Bases de datos'));
+  b.append(el('div', 'sub', (d.version ? `Odoo ${d.version} · ` : '') + d.url));
+  const top = el('div', 'actions');
+  top.append(button('🔄 Actualizar', () => { b.querySelector('.sub').textContent = 'Consultando…'; VS.postMessage({ cmd: 'odooDbList' }); }));
+  if (d.ok) top.append(button('➕ Crear', () => dbAct('create')), button('♻️ Restaurar copia', () => dbAct('restore')));
+  b.append(top);
+  if (!d.ok) {
+    const e = el('div', 'errbox'); e.append(el('div', null, d.error || 'No pude hablar con Odoo.'));
+    e.append(el('div', 'sub', 'Arranca tu servidor de Odoo o cambia la URL con el ajuste odooKit.serverUrl.'));
+    b.append(e); return;
+  }
+  b.append(el('div', 'sub', '🧪 de pruebas (tests y actualizaciones) · 🔌 conectada a Claude · ⚙️ db_name del .conf'));
+  if (!d.dbs.length) b.append(el('div', 'sub', 'El servidor no tiene bases todavía. Crea una con ➕ Crear.'));
+  for (const name of d.dbs) {
+    const card = el('div', 'dbcard' + (name === d.test ? ' test' : '')), head = el('div', 'dn', name);
+    if (name === d.test) head.append(el('span', 'tag', '🧪 pruebas'));
+    if (name === d.connected) head.append(el('span', 'tag', '🔌 Claude'));
+    if (name === d.confDb) head.append(el('span', 'tag', '⚙️ .conf'));
+    const acts = el('div', 'dacts');
+    const add = (t, title, a) => { const x = button(t, () => dbAct(a, name)); x.title = title; acts.append(x); };
+    if (name !== d.test) add('🧪 Usar para pruebas', 'Los tests y actualizaciones del visor usarán esta base', 'test');
+    add('🔌 Conectar Claude', 'Darle a Claude acceso de solo lectura a esta base', 'connect');
+    add('🌐 Abrir', 'Abrir en el navegador', 'browser');
+    add('⧉ Duplicar', 'Copia de la base (con opción de neutralizar)', 'duplicate');
+    add('✏️ Renombrar', 'Cambiar el nombre', 'rename');
+    add('💾 Copia', 'Copia de seguridad (.zip con filestore o .dump)', 'backup');
+    const del = button('🗑️', () => dbAct('drop', name)); del.title = 'Eliminar (hay que escribir el nombre)'; del.classList.add('no'); acts.append(del);
+    card.append(head, acts); b.append(card);
+  }
+  const f = el('div', 'actions'); const fg = button('🔑 Olvidar la contraseña maestra', () => dbAct('forget')); f.append(fg); b.append(f);
+}
+
+// ---------- Menú ⋯ ----------
+$('#more').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('open'); };
+$('#menu').addEventListener('click', e => { if (e.target.closest('button')) $('#menu').classList.remove('open'); });
+document.addEventListener('click', e => { if (!e.target.closest('.menuwrap')) $('#menu').classList.remove('open'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#menu').classList.remove('open'); });
 function showLimits(w) {
   const names = { five_hour: '5 h', seven_day: 'semana', seven_day_opus: 'Opus' };
   $('#limits').innerHTML = '⏱ ' + Object.entries(w || {}).map(([k, v]) => { const p = Math.round((v.utilization || 0) * 100); return `${names[k] || k} <b class="${p > 80 ? 'hot' : ''}">${p}%</b>`; }).join(' · ');
 }
 if (VS) {
   $('#askChat').onclick = () => askClaude('chat');
-  $('#askHere').onclick = () => askClaude('here');
+  $('#askHere').onclick = () => {
+    if (!asking) return askClaude('here');
+    VS.postMessage({ cmd: 'stopAsk' }); $('#askHere').textContent = '⏳ Deteniendo…'; $('#askHere').disabled = true;
+  };
+  $('#attach').onclick = () => VS.postMessage({ cmd: 'pickAttach' });
+  $('#mode').onchange = () => {
+    VS.postMessage({ cmd: 'setMode', mode: $('#mode').value });
+    toast({ manual: '📝', approve: '✋', auto: '🚀' }[$('#mode').value], { manual: 'Manual: Claude solo planifica; cuando apruebes el plan, sigue con aprobación.',
+      approve: 'Con aprobación: el robot te pregunta antes de cada edición o comando.', auto: 'Auto: Claude edita y ejecuta sin preguntar.' }[$('#mode').value]);
+  };
+  $('#dbBtn').onclick = () => openNode && openNode.kind === 'dbs' ? closePanel() : openDbs();
   $('#newChat').onclick = () => VS.postMessage({ cmd: 'newChat' });
   $('#chatBtn').onclick = () => toggleChat();
   $('#chatClose').onclick = () => toggleChat(false);
