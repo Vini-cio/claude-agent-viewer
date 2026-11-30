@@ -160,7 +160,7 @@ def serve():
         if method == "initialize":
             client = (msg.get("params") or {}).get("protocolVersion") or PROTOCOL
             reply(id_, {"protocolVersion": client, "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "odoo-kit", "version": "0.1.0"},
+                        "serverInfo": {"name": "odoo-kit", "version": "0.2.0"},
                         "instructions": "Consultas de solo lectura a la base Odoo del proyecto. Úsalas para confirmar campos, vistas finales y módulos instalados antes de escribir código."})
         elif method == "ping":
             reply(id_, {})
