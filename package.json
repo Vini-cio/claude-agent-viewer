@@ -2,7 +2,7 @@
   "name": "claude-agent-viewer",
   "displayName": "Claude Agent Viewer",
   "description": "Watch Claude Code work, live: each agent is an animated robot, tool calls pop out as cards, subagents report back, plus a video-style timeline. Reads your local Claude Code sessions.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
