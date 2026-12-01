@@ -460,7 +460,7 @@ function activate(context, hub) {
     vscode.commands.registerCommand('odooKit.server.update', () => run('update')),
     vscode.commands.registerCommand('odooKit.server.log', () => run('log')),
   );
-  return { ...api, run, snapshot, publish };
+  return { ...api, run, snapshot, publish, profile: () => ensureProfile(false) };
 }
 
 module.exports = { activate, keyOf, RUN_DIR };

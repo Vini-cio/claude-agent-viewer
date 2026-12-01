@@ -16,7 +16,7 @@ const PLUGIN = 'odoo-kit@odoo-claude-tools';
 const SKIP_DIRS = new Set(['static', 'migrations', 'upgrades', 'node_modules', '__pycache__', 'i18n', 'i18n_extra', '.git']);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-let diag = null, checker = null, viewerApi = null, isOdoo = false, map = null, context = null, dbs = null, server = null;
+let diag = null, checker = null, viewerApi = null, isOdoo = false, map = null, context = null, dbs = null, server = null, schema = null;
 const tracked = new Map();  // tool_use_id de una edición de Claude → archivo
 let queue = Promise.resolve();
 
@@ -37,8 +37,13 @@ async function activate(ctx, viewer) {
   context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('odooKitMap', {
     async deserializeWebviewPanel(p) { if (map) map.restore(p); else restoreMap = p; },
   }));
+  const restoreSchema = [];
+  context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('odooKitSchema', {
+    async deserializeWebviewPanel(p, state) { if (schema) schema.restore(p, state); else restoreSchema.push([p, state]); },
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('odooKit.schema', viewDatabase));
   const found = await vscode.workspace.findFiles('**/__manifest__.py', '{**/node_modules/**,**/.git/**}', 1);
-  if (!found.length) { if (restoreMap) restoreMap.dispose(); return; }
+  if (!found.length) { if (restoreMap) restoreMap.dispose(); restoreSchema.forEach(([p]) => p.dispose()); return; }
   isOdoo = true;
   vscode.commands.executeCommand('setContext', 'claudeAgentViewer.odoo', true);
   checker = U.scriptPath(context, 'check_odoo.py');
@@ -57,7 +62,9 @@ async function activate(ctx, viewer) {
   map = require('./odoo-map').activate(context);
   dbs = require('./odoo-db').activate(context, hub);
   server = require('./odoo-server').activate(context, hub);
+  schema = require('./odoo-schema').activate(context, () => server, () => require('./odoo-db').serverUrl());
   if (restoreMap) map.restore(restoreMap);
+  restoreSchema.forEach(([p, s]) => schema.restore(p, s));
   hub.viewer({ type: 'odooMode', on: true });
 }
 
@@ -170,9 +177,21 @@ function onViewerMessage(m) {
   if (m.cmd === 'odooMap' && map) map.open(m.model);
   if (m.cmd === 'odooCommand' && /^odooKit\.\w+$/.test(m.command)) vscode.commands.executeCommand(m.command);
   if (m.cmd === 'odooDbList' && dbs) dbs.refresh();
-  if (m.cmd === 'odooDbAction' && dbs) dbs.action(m, connect);
+  if (m.cmd === 'odooDbAction' && m.action === 'view') { if (schema) schema.open(m.name); }
+  else if (m.cmd === 'odooDbAction' && dbs) dbs.action(m, connect);
   if (m.cmd === 'odooDb' && dbs) dbs.action(m.action, m.name);
   if (m.cmd === 'odooServer' && server) server.run(m.action);
+}
+
+// 👁 Ver base: elige una de las del servidor (o la conectada / la del .conf si el servidor no deja listarlas)
+async function viewDatabase(name) {
+  if (!isOdoo || !schema) return vscode.window.showWarningMessage('Odoo: este workspace no tiene módulos de Odoo.');
+  if (typeof name === 'string' && name) return schema.open(name);
+  const info = dbs ? await dbs.list() : { dbs: [] };
+  const names = [...new Set([...(info.dbs || []), info.connected, info.confDb, info.test].filter(Boolean))];
+  const pick = names.length === 1 ? names[0] : await vscode.window.showQuickPick(names.length ? names : [], { title: 'Ver la base de datos', placeHolder: names.length ? 'Elige la base' : 'No encontré bases: escribe el nombre' })
+    || (!names.length && await vscode.window.showInputBox({ title: 'Ver la base de datos', prompt: 'Nombre de la base' }));
+  if (pick) schema.open(pick);
 }
 
 function viewerReady() { if (isOdoo) hub.viewer({ type: 'odooMode', on: true }); if (server) server.publish(); }

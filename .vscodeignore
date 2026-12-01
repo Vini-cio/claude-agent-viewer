@@ -9,6 +9,7 @@ images/icon-512.png
 plugins/**
 !plugins/odoo-kit/scripts/check_odoo.py
 !plugins/odoo-kit/scripts/odoo_map.py
+!plugins/odoo-kit/scripts/odoo_schema.py
 !plugins/odoo-kit/mcp/odoo_mcp.py
 
 !images/claude-activity.svg

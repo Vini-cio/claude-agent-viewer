@@ -155,6 +155,12 @@ Every warning also offers **💬 Ask Claude to fix it**.
 <p align="center"><img src="media/map-models.png" alt="Model map" width="900"><br><sub>For each model: who defines it and what every module adds.</sub></p>
 
 
+**See a database** (**🗄️ Databases → 👁 View**). An interactive diagram of a real database: models, tables, fields and relations.
+- **🎯 Relations**: one model in the middle with all its fields; on the left, the models that point to it; on the right, the models it points to. Click a field or a card to move to that model.
+- **🧩 Module**: every model of a module and how they connect (models it extends have a dashed border).
+- Search models, tables and fields; a detail panel with every field (type, required, computed, which module adds it, ondelete), row count and size.
+- Read straight from PostgreSQL, read-only, with the Python of your Odoo environment and the `db_*` settings of your `.conf`: no master password or Odoo user needed, and Odoo doesn't have to be running.
+
 **Connect Claude to your Odoo** (**🔌 Connect**; reading the database is read-only). Claude can look up real fields, final views after inheritance, installed modules and the server log in your test database. The connection is stored only on your computer, with permissions 600.
 
 **Claude Code plugin `odoo-kit`**, installable from the extension:
@@ -327,6 +333,12 @@ Todos los avisos ofrecen además **💬 Pedir a Claude que lo corrija**.
 
 <p align="center"><img src="media/map-models.png" alt="Mapa de modelos" width="900"><br><sub>Para cada modelo: quién lo define y qué agrega cada módulo.</sub></p>
 
+
+**Ver una base de datos** (**🗄️ Bases → 👁 Ver**). Diagrama interactivo de una base real: modelos, tablas, campos y relaciones.
+- **🎯 Relaciones**: un modelo en el centro con todos sus campos; a la izquierda, los modelos que le apuntan; a la derecha, a los que apunta. Pulsa un campo o una tarjeta para ir a ese modelo.
+- **🧩 Módulo**: todos los modelos de un módulo y cómo se conectan (los que amplía, con borde discontinuo).
+- Buscador de modelos, tablas y campos; panel de detalle con cada campo (tipo, obligatorio, calculado, qué módulo lo añade, ondelete), filas y tamaño.
+- Se lee directamente de PostgreSQL, solo lectura, con el Python de tu entorno de Odoo y los datos `db_*` de tu `.conf`: no hace falta la contraseña maestra ni un usuario de Odoo, ni que Odoo esté arrancado.
 
 **Conectar Claude con tu Odoo** (**🔌 Conectar**; la base solo se lee). Claude puede consultar los campos reales, la vista final después de todas las herencias, los módulos instalados y el log de tu base de pruebas. La conexión se guarda solo en tu equipo, con permisos 600.
 

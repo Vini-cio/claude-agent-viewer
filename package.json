@@ -2,7 +2,7 @@
   "name": "claude-agent-viewer",
   "displayName": "Agent Viewer for Claude Code + Odoo",
   "description": "Watch Claude Code work as animated robots (scene or office with 6 styles), see the files it touches, usage and limits, and talk to it — plus Odoo tools: start/restart your Odoo server (Claude can too), module checks, tests, OCA helper, module map. | Mira a Claude Code trabajar como robots (escena u oficina), qué archivos toca, su consumo, y háblale — más herramientas de Odoo: arranca y reinicia tu servidor (Claude también).",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -34,7 +34,8 @@
     "onStartupFinished",
     "workspaceContains:**/__manifest__.py",
     "onWebviewPanel:claudeAgentViewer",
-    "onWebviewPanel:odooKitMap"
+    "onWebviewPanel:odooKitMap",
+    "onWebviewPanel:odooKitSchema"
   ],
   "contributes": {
     "commands": [
@@ -113,6 +114,12 @@
         "title": "Odoo: revisar módulo completo",
         "category": "Agent Viewer",
         "icon": "$(checklist)"
+      },
+      {
+        "command": "odooKit.schema",
+        "title": "Odoo: ver base de datos (tablas, campos y relaciones)",
+        "category": "Agent Viewer",
+        "icon": "$(database)"
       },
       {
         "command": "odooKit.map",
@@ -300,6 +307,10 @@
         },
         {
           "command": "odooKit.map",
+          "when": "claudeAgentViewer.odoo"
+        },
+        {
+          "command": "odooKit.schema",
           "when": "claudeAgentViewer.odoo"
         },
         {

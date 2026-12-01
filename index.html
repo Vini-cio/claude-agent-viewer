@@ -287,6 +287,8 @@
   .dbcard .dn { font-weight: 700; font-size: 13.5px; display: flex; gap: 6px; align-items: center; }
   .dbcard .dacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
   .dbcard .dacts .btn { padding: 3px 7px; font-size: 11.5px; }
+  .dbcard .dacts .btn.primary { background: #1f6feb; border-color: #388bfd; color: #fff; font-weight: 600; }
+  .dbcard .dacts .btn.primary:hover { background: #388bfd; }
   .errbox { padding: 10px; border-radius: 8px; border: 1px solid var(--err); background: #2a1418; font-size: 12.5px; margin: 8px 0; }
 </style>
 </head>
@@ -2695,6 +2697,7 @@ function renderDbs() {
     if (name === d.confDb) head.append(el('span', 'tag', '⚙️ .conf'));
     const acts = el('div', 'dacts');
     const add = (t, title, a) => { const x = button(t, () => dbAct(a, name)); x.title = title; acts.append(x); };
+    const view = button('👁 Ver', () => dbAct('view', name)); view.title = 'Diagrama interactivo: modelos, tablas, campos y relaciones'; view.classList.add('primary'); acts.append(view);
     if (name !== d.test) add('🧪 Usar para pruebas', 'Los tests y actualizaciones del visor usarán esta base', 'test');
     add('🔌 Conectar Claude', 'Darle a Claude acceso de solo lectura a esta base', 'connect');
     add('🌐 Abrir', 'Abrir en el navegador', 'browser');
