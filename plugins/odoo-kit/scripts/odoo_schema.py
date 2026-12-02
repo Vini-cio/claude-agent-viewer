@@ -8,6 +8,8 @@ Se conecta a PostgreSQL con los datos db_* del .conf (psycopg2 del entorno de Od
 Solo lectura (la transacción se abre en modo READ ONLY).
 
 Uso: python odoo_schema.py --db NOMBRE [--conf odoo.conf]  → JSON por la salida estándar
+     python odoo_schema.py --db NOMBRE [--conf …] --rows MODELO [--q texto] [--offset N] [--limit N] [--order campo [desc]] [--cols a,b]
+       → filas de la tabla del modelo (solo lectura; los nombres de columna se validan contra ir_model_fields)
 """
 import argparse
 import configparser
@@ -44,6 +46,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True)
     ap.add_argument("--conf")
+    ap.add_argument("--rows")
+    ap.add_argument("--q", default="")
+    ap.add_argument("--offset", type=int, default=0)
+    ap.add_argument("--limit", type=int, default=50)
+    ap.add_argument("--order", default="")
+    ap.add_argument("--cols", default="")
     args = ap.parse_args()
     try:
         import psycopg2
@@ -86,6 +94,11 @@ def main():
     def owners(model):
         cr.execute("SELECT DISTINCT ON (res_id) res_id, module FROM ir_model_data WHERE model = %s ORDER BY res_id, id", (model,))
         return dict(cr.fetchall())
+
+    if args.rows:
+        print(json.dumps(rows(cr, args, lang), default=str, separators=(",", ":")))
+        cn.rollback()
+        return
 
     model_mod, field_mod = owners("ir.model"), owners("ir.model.fields")
 
@@ -159,9 +172,106 @@ def main():
     print(json.dumps({
         "db": args.db, "lang": lang, "size": dbsize, "postgres": pgver.split(",")[0],
         "tables": len(tables),
+        "installed": sorted(k for k, v in modules.items() if v["installed"]),
         "modules": {k: v for k, v in modules.items() if k in used},
         "models": list(models.values()),
     }, separators=(",", ":")))
+
+
+SECRET = ("password", "passwd", "secret", "token", "api_key", "apikey", "private_key", "totp")
+PLAIN = ("char", "text", "selection", "html")
+
+
+def rows(cr, args, lang):
+    from psycopg2 import sql
+    cr.execute("SELECT name, ttype, COALESCE(relation, '') FROM ir_model_fields WHERE model = %s", (args.rows,))
+    defs = {n: (t, r) for n, t, r in cr.fetchall()}
+    if not defs:
+        return {"error": "model", "message": f"No existe el modelo {args.rows}."}
+    table = args.rows.replace(".", "_")
+    cr.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s", (table,))
+    real = {r[0] for r in cr.fetchall()}
+    if not real:
+        return {"error": "table", "message": f"{args.rows} no tiene tabla (es abstracto o no guarda datos)."}
+    cols = [c for c in args.cols.split(",") if c in real and c in defs] if args.cols else []
+    if not cols:  # columnas por defecto: id, nombre y los campos sencillos más útiles
+        prefer = ["id", "name", "display_name", "complete_name", "login", "code", "ref", "email", "state", "date",
+                  "partner_id", "company_id", "active", "amount_total", "create_date"]
+        cols = [c for c in prefer if c in real and c in defs]
+        for n, (t, _r) in sorted(defs.items()):
+            if len(cols) >= 9:
+                break
+            if n in real and n not in cols and t in ("char", "selection", "many2one", "integer", "float", "monetary", "boolean", "date", "datetime") \
+                    and not n.startswith(("message_", "activity_", "write_", "create_uid")):
+                cols.append(n)
+    if "id" not in cols:
+        cols.insert(0, "id")
+    where, params = sql.SQL(""), []
+    q = (args.q or "").strip()
+    if q:
+        search = [c for c, (t, _r) in defs.items() if c in real and t in PLAIN and not any(k in c for k in SECRET)]
+        conds = [sql.SQL("{}::text ILIKE %s").format(sql.Identifier(c)) for c in search]
+        params = ["%" + q + "%"] * len(conds)
+        if q.isdigit():
+            conds.append(sql.SQL("id = %s"))
+            params.append(int(q))
+        where = sql.SQL(" WHERE ") + sql.SQL(" OR ").join(conds) if conds else sql.SQL(" WHERE false")
+    ocol, odir = "id", "DESC"
+    if args.order:
+        parts = args.order.split()
+        if parts[0] in real and parts[0] in defs:
+            ocol, odir = parts[0], ("DESC" if len(parts) > 1 and parts[1].lower() == "desc" else "ASC")
+    ident = sql.Identifier(table)
+    cr.execute(sql.SQL("SELECT count(*) FROM {}").format(ident) + where, params)
+    total = cr.fetchone()[0]
+    limit = max(1, min(args.limit, 200))
+    query = sql.SQL("SELECT {} FROM {}").format(sql.SQL(", ").join(sql.Identifier(c) for c in cols), ident) + where \
+        + sql.SQL(" ORDER BY {} " + odir + " NULLS LAST, id DESC LIMIT %s OFFSET %s").format(sql.Identifier(ocol))
+    cr.execute(query, params + [limit, max(0, args.offset)])
+    data = [list(r) for r in cr.fetchall()]
+    # many2one: el nombre del registro al que apunta
+    names = {}
+    for i, c in enumerate(cols):
+        t, rel = defs[c]
+        if t != "many2one" or not rel:
+            continue
+        ids = sorted({r[i] for r in data if isinstance(r[i], int)})
+        if not ids:
+            continue
+        rt = rel.replace(".", "_")
+        cr.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s", (rt,))
+        rcols = {r[0] for r in cr.fetchall()}
+        label = next((x for x in ("complete_name", "name", "login", "display_name", "code") if x in rcols), None)
+        if label:
+            cr.execute(sql.SQL("SELECT id, {} FROM {} WHERE id = ANY(%s)").format(sql.Identifier(label), sql.Identifier(rt)), (ids,))
+            names[c] = {k: text(v, lang) for k, v in cr.fetchall()}
+    out = []
+    for r in data:
+        row = []
+        for i, c in enumerate(cols):
+            v, (t, _r) = r[i], defs[c]
+            if v is None:
+                row.append(None)
+            elif any(k in c for k in SECRET) and c != "id":
+                row.append("••••••")
+            elif t == "many2one":
+                row.append([v, names.get(c, {}).get(v, "")])
+            elif t == "binary" or isinstance(v, memoryview):
+                row.append("(binario)")
+            elif isinstance(v, dict) and t in ("char", "text", "html", "selection"):
+                row.append(text(v, lang)[:300])
+            elif isinstance(v, (dict, list)):
+                row.append(json.dumps(v, ensure_ascii=False, default=str)[:300])
+            elif isinstance(v, str):
+                row.append(v[:300])
+            elif isinstance(v, (int, float, bool)):
+                row.append(v)
+            else:
+                row.append(str(v))
+        out.append(row)
+    return {"model": args.rows, "cols": [[c, defs[c][0], defs[c][1]] for c in cols], "rows": out, "total": total,
+            "offset": max(0, args.offset), "limit": limit, "order": f"{ocol} {odir.lower()}", "q": q,
+            "available": sorted(c for c in defs if c in real)}
 
 
 if __name__ == "__main__":

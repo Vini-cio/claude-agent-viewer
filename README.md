@@ -158,7 +158,17 @@ Every warning also offers **💬 Ask Claude to fix it**.
 **See a database** (**🗄️ Databases → 👁 View**). An interactive diagram of a real database: models, tables, fields and relations.
 - **🎯 Relations**: one model in the middle with all its fields; on the left, the models that point to it; on the right, the models it points to. Click a field or a card to move to that model.
 - **🧩 Module**: every model of a module and how they connect (models it extends have a dashed border).
-- Search models, tables and fields; a detail panel with every field (type, required, computed, which module adds it, ondelete), row count and size.
+- Search models, tables and fields; a detail panel with three tabs:
+  - **Fields**: type, required, computed, which module adds it, ondelete; `‹›` opens the line of code that defines it (or double-click a field in the diagram).
+  - **Data**: the table's rows (read-only), with search, sorting, column picker and paging; click a related value to jump to that record. Passwords and tokens are hidden.
+  - **Code**: the class that defines the model and every module that extends it, with file and line.
+- **Code ↔ database**: compares the installed modules' code (same `addons_path` as Odoo) with the database. Fields that are in the code but not yet in the database show up dashed in orange ("needs updating"), with an **🔄 Update** button that restarts Odoo with `-u`; fields still in the database but gone from the code are crossed out.
+
+<p align="center"><img src="media/db-schema.png" alt="Database viewer: relations" width="900"><br><sub>A model in the middle with everything related to it. The orange field is in the code but not yet in the database.</sub></p>
+
+<p align="center"><img src="media/db-data.png" alt="Database viewer: data" width="900"><br><sub>The table's rows, read-only. Click a related value to jump to that record.</sub></p>
+
+<p align="center"><img src="media/db-module.png" alt="Database viewer: module" width="900"><br><sub>Every model of a module and how they connect.</sub></p>
 - Read straight from PostgreSQL, read-only, with the Python of your Odoo environment and the `db_*` settings of your `.conf`: no master password or Odoo user needed, and Odoo doesn't have to be running.
 
 **Connect Claude to your Odoo** (**🔌 Connect**; reading the database is read-only). Claude can look up real fields, final views after inheritance, installed modules and the server log in your test database. The connection is stored only on your computer, with permissions 600.
@@ -337,7 +347,17 @@ Todos los avisos ofrecen además **💬 Pedir a Claude que lo corrija**.
 **Ver una base de datos** (**🗄️ Bases → 👁 Ver**). Diagrama interactivo de una base real: modelos, tablas, campos y relaciones.
 - **🎯 Relaciones**: un modelo en el centro con todos sus campos; a la izquierda, los modelos que le apuntan; a la derecha, a los que apunta. Pulsa un campo o una tarjeta para ir a ese modelo.
 - **🧩 Módulo**: todos los modelos de un módulo y cómo se conectan (los que amplía, con borde discontinuo).
-- Buscador de modelos, tablas y campos; panel de detalle con cada campo (tipo, obligatorio, calculado, qué módulo lo añade, ondelete), filas y tamaño.
+- Buscador de modelos, tablas y campos; panel de detalle con tres pestañas:
+  - **Campos**: tipo, obligatorio, calculado, qué módulo lo añade, ondelete; `‹›` abre la línea de código que lo define (o doble clic en un campo del diagrama).
+  - **Datos**: las filas de la tabla (solo lectura), con búsqueda, orden, selector de columnas y paginación; clic en un valor relacionado para ir a ese registro. Las contraseñas y tokens se ocultan.
+  - **Código**: la clase que define el modelo y cada módulo que lo amplía, con archivo y línea.
+- **Código ↔ base**: compara el código de los módulos instalados (mismo `addons_path` que Odoo) con la base. Los campos que están en el código pero aún no en la base salen en naranja discontinuo ("falta actualizar"), con un botón **🔄 Actualizar** que reinicia Odoo con `-u`; los que siguen en la base pero ya no están en el código salen tachados.
+
+<p align="center"><img src="media/db-schema.png" alt="Visor de bases: relaciones" width="900"><br><sub>Un modelo en el centro con todo lo que se relaciona con él. El campo naranja está en el código pero aún no en la base.</sub></p>
+
+<p align="center"><img src="media/db-data.png" alt="Visor de bases: datos" width="900"><br><sub>Las filas de la tabla, en solo lectura. Clic en un valor relacionado para ir a ese registro.</sub></p>
+
+<p align="center"><img src="media/db-module.png" alt="Visor de bases: módulo" width="900"><br><sub>Todos los modelos de un módulo y cómo se conectan.</sub></p>
 - Se lee directamente de PostgreSQL, solo lectura, con el Python de tu entorno de Odoo y los datos `db_*` de tu `.conf`: no hace falta la contraseña maestra ni un usuario de Odoo, ni que Odoo esté arrancado.
 
 **Conectar Claude con tu Odoo** (**🔌 Conectar**; la base solo se lee). Claude puede consultar los campos reales, la vista final después de todas las herencias, los módulos instalados y el log de tu base de pruebas. La conexión se guarda solo en tu equipo, con permisos 600.

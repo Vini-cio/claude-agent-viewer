@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Mapa de un proyecto Odoo: módulos (dependencias) y modelos (quién los define y quién los hereda).
 
-Uso: odoo_map.py <carpeta_del_proyecto> [--addons-path a,b,c]
+Uso: odoo_map.py <carpeta_del_proyecto> [--addons-path a,b,c] [--conf odoo.conf] [--scan mod1,mod2,…]
+  --conf  usa el addons_path de ese .conf (los mismos módulos que carga Odoo)
+  --scan  analiza exactamente esos módulos (por ejemplo, los instalados en una base)
 Salida (stdout, JSON):
   modules: {nombre: {path, version, summary, depends, custom, models}}
   models:  {modelo: [{module, kind: define|extend, cls, file, line, fields: [[nombre, tipo, línea]], methods: [...], mixins: [...]}]}
@@ -84,15 +86,23 @@ def scan_models(mod_name, mod_path, models):
             for cls in ast.walk(tree):
                 if not isinstance(cls, ast.ClassDef):
                     continue
-                attrs, fields, methods = {}, [], []
+                attrs, fields, methods, delegated = {}, [], [], []
                 for st in cls.body:
+                    if isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.value is not None:
+                        st = ast.Assign(targets=[st.target], value=st.value, lineno=st.lineno)  # campo: Tipo = fields.X(…)
                     if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
                         n = st.targets[0].id
-                        if n in ("_name", "_inherit", "_inherits"):
+                        if n in ("_name", "_inherit", "_inherits", "_auto", "_abstract", "_transient"):
                             attrs[n] = literal(st.value)
                         elif isinstance(st.value, ast.Call) and isinstance(st.value.func, ast.Attribute) \
                                 and isinstance(st.value.func.value, ast.Name) and st.value.func.value.id == "fields":
                             fields.append([n, st.value.func.attr, st.lineno])
+                            call = st.value  # Many2one(…, delegate=True) equivale a _inherits
+                            if any(k.arg == "delegate" and literal(k.value) is True for k in call.keywords):
+                                co = next((literal(k.value) for k in call.keywords if k.arg == "comodel_name"), None) \
+                                    or (literal(call.args[0]) if call.args else None)
+                                if isinstance(co, str):
+                                    delegated.append(co)
                     elif isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         methods.append(st.name)
                 name, inherit = attrs.get("_name"), attrs.get("_inherit")
@@ -103,20 +113,39 @@ def scan_models(mod_name, mod_path, models):
                     continue
                 base = {"module": mod_name, "cls": cls.name, "file": file, "line": cls.lineno,
                         "fields": fields, "methods": methods}
+                inh = [k for k in attrs["_inherits"] if isinstance(k, str)] if isinstance(attrs.get("_inherits"), dict) else []
+                if inh or delegated:
+                    base["inherits"] = inh + delegated
+                # como Odoo: sin _name, el modelo es _inherit[0]; el resto de _inherit son mixins
                 if isinstance(name, str) and name not in inherit:
                     models.setdefault(name, []).append(dict(base, kind="define", mixins=inherit))
                 else:
-                    for target in (inherit or [name]):
-                        models.setdefault(target, []).append(dict(base, kind="extend", mixins=[]))
+                    target = name if isinstance(name, str) else inherit[0]
+                    models.setdefault(target, []).append(dict(base, kind="extend", mixins=[i for i in inherit if i != target]))
 
 
 def main():
     project = os.path.realpath(sys.argv[1] if len(sys.argv) > 1 else os.getcwd())
-    extra = []
-    if "--addons-path" in sys.argv:
-        extra = sys.argv[sys.argv.index("--addons-path") + 1].split(",")
+    arg = lambda k: sys.argv[sys.argv.index(k) + 1] if k in sys.argv and sys.argv.index(k) + 1 < len(sys.argv) else None  # noqa: E731
+    extra = (arg("--addons-path") or "").split(",") if arg("--addons-path") else []
+    scan = [m for m in (arg("--scan") or "").split(",") if m]
     src = odoo_source(project)
-    roots = [project] + conf_addons(project) + extra
+    conf = arg("--conf")
+    if conf:
+        cp = configparser.ConfigParser(interpolation=None)
+        try:
+            cp.read(conf, encoding="utf-8")
+            base_dir = os.path.dirname(os.path.realpath(conf))
+            paths = [os.path.join(base_dir, p.strip()) for p in cp.get("options", "addons_path", fallback="").split(",") if p.strip()]
+        except Exception:
+            paths = []
+        for p in paths:  # el código de Odoo es la carpeta con odoo-bin (…/odoo/addons o …/odoo/odoo/addons)
+            for up in (os.path.dirname(p), os.path.dirname(os.path.dirname(p))):
+                if not src and os.path.isfile(os.path.join(up, "odoo-bin")):
+                    src = os.path.realpath(up)
+        roots = paths + extra + [project]
+    else:
+        roots = [project] + conf_addons(project) + extra
     if src:
         roots += [os.path.join(src, "addons"), os.path.join(src, "odoo", "addons")]
     modules = {}
@@ -136,13 +165,14 @@ def main():
                              "custom": not core and not enterprise, "enterprise": enterprise,
                              "installable": man.get("installable", True), "models": 0}
     # módulos a analizar: los propios + todo aquello de lo que dependen
-    todo, seen = [m for m, v in modules.items() if v["custom"]], set()
+    todo, seen = ([m for m in scan if m in modules] if scan else [m for m, v in modules.items() if v["custom"]]), set()
     while todo:
         m = todo.pop()
         if m in seen or m not in modules:
             continue
         seen.add(m)
-        todo += modules[m]["depends"]
+        if not scan:
+            todo += modules[m]["depends"]
     models = {}
     for m in seen:
         scan_models(m, modules[m]["path"], models)

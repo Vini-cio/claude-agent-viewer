@@ -59,7 +59,7 @@ async function activate(ctx, viewer) {
   require('./odoo-fixes').activate(context);
   require('./odoo-runner').activate(context, hub);
   require('./odoo-oca').activate(context, hub);
-  map = require('./odoo-map').activate(context);
+  map = require('./odoo-map').activate(context, () => server);
   dbs = require('./odoo-db').activate(context, hub);
   server = require('./odoo-server').activate(context, hub);
   schema = require('./odoo-schema').activate(context, () => server, () => require('./odoo-db').serverUrl());

@@ -7,12 +7,14 @@ const fs = require('fs');
 const path = require('path');
 const U = require('./odoo-util');
 
-function activate(context) {
+function activate(context, getServer) {
   let panel = null;
 
-  function load() {
+  // el Python del entorno de Odoo: el del sistema puede ser más antiguo y no entender la sintaxis de Odoo (ast.parse falla)
+  async function load() {
     const ws = U.workspaceRoot();
-    const python = U.cfg().get('pythonPath') || 'python3';
+    let prof = null; try { const s = getServer && getServer(); prof = s && s.profile ? await s.profile() : null; } catch (_) { /* sin perfil */ }
+    const python = U.cfg().get('pythonPath') || (prof && prof.python) || U.odooPython();
     cp.execFile(python, [U.scriptPath(context, 'odoo_map.py'), ws], { timeout: 180000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (!panel) return;
       try { panel.webview.postMessage({ type: 'data', data: JSON.parse(stdout) }); }

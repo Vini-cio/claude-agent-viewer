@@ -1,8 +1,8 @@
 {
   "name": "claude-agent-viewer",
   "displayName": "Agent Viewer for Claude Code + Odoo",
-  "description": "Watch Claude Code work as animated robots (scene or office with 6 styles), see the files it touches, usage and limits, and talk to it — plus Odoo tools: start/restart your Odoo server (Claude can too), module checks, tests, OCA helper, module map. | Mira a Claude Code trabajar como robots (escena u oficina), qué archivos toca, su consumo, y háblale — más herramientas de Odoo: arranca y reinicia tu servidor (Claude también).",
-  "version": "0.12.0",
+  "description": "Watch Claude Code work as animated robots (scene or office with 6 styles), see the files it touches, usage and limits, and talk to it — plus Odoo tools: start/restart your Odoo server (Claude can too), view your database as an interactive diagram (models, fields, relations, data, code ↔ DB check), module checks, tests, OCA helper, module map. | Mira a Claude Code trabajar como robots (escena u oficina), qué archivos toca, su consumo, y háblale — más herramientas de Odoo: arranca y reinicia tu servidor (Claude también) y mira tu base como un diagrama interactivo (modelos, campos, relaciones, datos y código).",
+  "version": "0.13.0",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {

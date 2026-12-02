@@ -41,7 +41,53 @@ function activate(context, getServer, serverUrl) {
         return panel.webview.postMessage({ type: 'error', title: data.error === 'connect' ? 'No pude conectar con PostgreSQL' : 'No pude leer la base', text: data.message + hint });
       }
       panel.webview.postMessage({ type: 'data', data, url: serverUrl(), model });
+      loadCode(panel, db, python, conf, data.installed || []);
     });
+  }
+
+  // 2 y 3: el código de los módulos instalados (mismo addons_path que Odoo) para saltar a él y compararlo con la base
+  function loadCode(panel, db, python, conf, installed) {
+    const ws = U.workspaceRoot(); if (!ws || !installed.length) return;
+    const args = [U.scriptPath(context, 'odoo_map.py'), ws, '--scan', installed.join(',')];
+    if (conf) args.push('--conf', conf);
+    cp.execFile(python, args, { timeout: 180000, maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
+      if (panels.get(db) !== panel) return;
+      let code = null; try { code = JSON.parse(stdout); } catch (_) { /* sin código */ }
+      if (!code) return panel.webview.postMessage({ type: 'code', error: 'No pude analizar el código de los módulos.' });
+      const slim = {};
+      for (const [model, entries] of Object.entries(code.models)) slim[model] = entries.map(e => ({ module: e.module, kind: e.kind, file: e.file, line: e.line, cls: e.cls,
+        fields: e.fields, methods: (e.methods || []).length, mixins: e.mixins, inherits: e.inherits }));
+      panel.webview.postMessage({ type: 'code', models: slim, scanned: code.scanned, root: ws,
+        paths: Object.fromEntries(Object.entries(code.modules).filter(([k]) => code.scanned.includes(k)).map(([k, v]) => [k, v.path])) });
+    });
+  }
+
+  // 1: filas de una tabla (solo lectura)
+  async function rows(panel, db, m) {
+    const { python, conf } = await profile();
+    const args = [U.scriptPath(context, 'odoo_schema.py'), '--db', db, '--rows', String(m.model || ''), '--q', String(m.q || ''),
+      '--offset', String(m.offset | 0), '--limit', String(m.limit | 0 || 50), '--order', String(m.order || ''), '--cols', (m.cols || []).join(',')];
+    if (conf) args.push('--conf', conf);
+    cp.execFile(python, args, { timeout: 60000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      let r = null; try { r = JSON.parse(stdout); } catch (_) { r = { error: 'run', message: (stderr || (err && err.message) || 'sin respuesta').trim().split('\n').slice(-3).join('\n') }; }
+      panel.webview.postMessage({ type: 'rows', req: m.req, ...r });
+    });
+  }
+
+  // 3: reiniciar Odoo actualizando los módulos (solo si el servidor del visor usa esta misma base)
+  async function update(panel, db, modules) {
+    const s = getServer(); modules = (modules || []).filter(x => NAME_RE.test(x));
+    if (!s || !modules.length) return;
+    const snap = s.snapshot ? s.snapshot() : {};
+    if (snap.db && snap.db !== db) {
+      vscode.window.showWarningMessage(`El servidor de Odoo del visor usa la base "${snap.db}", no "${db}". Cámbiala en 🟢 Odoo → Cambiar base de datos, o actualiza a mano con -d ${db} -u ${modules.join(',')}.`);
+      return;
+    }
+    const ok = await vscode.window.showInformationMessage(`¿Reiniciar Odoo actualizando ${modules.join(', ')} en la base ${db}?`, { modal: true }, 'Reiniciar y actualizar');
+    if (!ok) return;
+    const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Odoo: actualizando ${modules.join(', ')}…` }, () => s.restart({ update: modules }));
+    if (r && r.ok) { vscode.window.showInformationMessage(`Odoo actualizó ${modules.join(', ')}.`); load(panel, db); }
+    else vscode.window.showErrorMessage(`Odoo: ${(r && (r.error || (r.errors && r.errors[0] && r.errors[0].title))) || 'la actualización falló'}. Mira el log en 🟢 Odoo.`);
   }
 
   function setup(panel, db) {
@@ -57,6 +103,11 @@ function activate(context, getServer, serverUrl) {
     panel.onDidDispose(() => { if (panels.get(db) === panel) panels.delete(db); });
     panel.webview.onDidReceiveMessage(m => {
       if (m.cmd === 'ready' || m.cmd === 'refresh') load(panel, db, panel._model);
+      if (m.cmd === 'rows') rows(panel, db, m);
+      if (m.cmd === 'update') update(panel, db, m.modules);
+      if (m.cmd === 'openCode' && typeof m.file === 'string' && /\.py$/.test(m.file) && fs.existsSync(m.file))
+        vscode.window.showTextDocument(vscode.Uri.file(m.file), { viewColumn: vscode.ViewColumn.Beside, preview: true,
+          selection: m.line ? new vscode.Range(m.line - 1, 0, m.line - 1, 0) : undefined });
       if (m.cmd === 'ask') U.sendToClaude(m.text, 'el contexto del modelo');
       if (m.cmd === 'copy') { vscode.env.clipboard.writeText(String(m.text)); vscode.window.setStatusBarMessage(`Copiado: ${m.text}`, 2500); }
       if (m.cmd === 'browser' && /^[\w.]+$/.test(m.model))
