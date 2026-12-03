@@ -24,6 +24,13 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+# idioma de los avisos: ODOO_KIT_LANG=en (la extensión lo pasa según su ajuste de idioma); por defecto español
+LANG = "en" if os.environ.get("ODOO_KIT_LANG", "").lower().startswith("en") else "es"
+
+
+def L(es, en):
+    return en if LANG == "en" else es
+
 PACKAGE_DIRS = {"models", "wizard", "wizards", "controllers", "report", "reports", "tests", "populate", "services"}
 SKIP_DIRS = {"static", "migrations", "upgrades", "upgrade_code", "doc", "docs", "scripts", "i18n", "i18n_extra"}
 ACCESS_HEADER = ["id", "name", "model_id:id", "group_id:id", "perm_read", "perm_write", "perm_create", "perm_unlink"]
@@ -148,7 +155,7 @@ def check_python(path, root, problems):
         py_compile.compile(path, doraise=True)
     except py_compile.PyCompileError as e:
         line = getattr(e.exc_value, "lineno", None)
-        problems.append(at(f"Error de sintaxis: {e.msg.strip().splitlines()[-1]}", line))
+        problems.append(at(L(f"Error de sintaxis: {e.msg.strip().splitlines()[-1]}", f"Syntax error: {e.msg.strip().splitlines()[-1]}"), line))
         return
     name = os.path.basename(path)
     if name == "__manifest__.py":
@@ -165,7 +172,7 @@ def check_python(path, root, problems):
     stem = name[:-3]
     if not os.path.isfile(init):
         if os.path.basename(folder) in PACKAGE_DIRS:
-            problems.append(f"La carpeta {os.path.relpath(folder, root)}/ no tiene __init__.py, así que Odoo no cargará {name}.")
+            problems.append(L(f"La carpeta {os.path.relpath(folder, root)}/ no tiene __init__.py, así que Odoo no cargará {name}.", f"Folder {os.path.relpath(folder, root)}/ has no __init__.py, so Odoo won't load {name}."))
         return  # carpeta auxiliar que no es un paquete
     else:
         # vale si lo importa el __init__.py o cualquier otro archivo de la misma carpeta (helpers como common.py)
@@ -174,31 +181,31 @@ def check_python(path, root, problems):
             if sib.endswith(".py") and sib != name:
                 names |= imported_names(os.path.join(folder, sib)) or set()
         if stem not in names and not imported_anywhere(root, os.path.basename(folder), stem, path):
-            problems.append(f"{name} no está importado en {os.path.relpath(init, root)} (falta `from . import {stem}`).")
+            problems.append(L(f"{name} no está importado en {os.path.relpath(init, root)} (falta `from . import {stem}`).", f"{name} isn't imported in {os.path.relpath(init, root)} (missing `from . import {stem}`)."))
     # y la carpeta tiene que estar importada en el __init__.py de la raíz del módulo
     if len(rel_parts) == 2 and rel_parts[0] != "tests":  # Odoo descubre tests/ sin importarlo
         names = imported_names(os.path.join(root, "__init__.py"))
         if names is not None and rel_parts[0] not in names:
-            problems.append(f"La carpeta {rel_parts[0]}/ no está importada en el __init__.py del módulo (falta `from . import {rel_parts[0]}`).")
+            problems.append(L(f"La carpeta {rel_parts[0]}/ no está importada en el __init__.py del módulo (falta `from . import {rel_parts[0]}`).", f"Folder {rel_parts[0]}/ isn't imported in the module's __init__.py (missing `from . import {rel_parts[0]}`)."))
 
 
 def check_manifest(root, problems):
     man = read_manifest(root)
     if man is None:
-        problems.append("__manifest__.py no es un diccionario literal válido.")
+        problems.append(L("__manifest__.py no es un diccionario literal válido.", "__manifest__.py isn't a valid dictionary literal."))
         return
     for key in ("name", "version", "license", "depends"):
         if key not in man:
-            problems.append(f"Al manifest le falta la clave '{key}'.")
+            problems.append(L(f"Al manifest le falta la clave '{key}'.", f"The manifest is missing the '{key}' key."))
     version = str(man.get("version", ""))
     # Odoo acepta la forma corta (1.0, 1.0.1) o la completa con la serie (18.0.1.0.0)
     if version and not re.match(r"^(\d+\.\d+(\.\d+)?|\d+\.0\.\d+\.\d+\.\d+)$", version):
-        problems.append(f"Versión '{version}' no es válida: usa la forma completa <serie>.x.y.z (por ejemplo 18.0.1.0.0) o la corta x.y.")
+        problems.append(L(f"Versión '{version}' no es válida: usa la forma completa <serie>.x.y.z (por ejemplo 18.0.1.0.0) o la corta x.y.", f"Version '{version}' isn't valid: use the full form <series>.x.y.z (for example 18.0.1.0.0) or the short x.y."))
     if "depends" in man and not isinstance(man["depends"], list):
         problems.append("'depends' tiene que ser una lista.")
     for rel in sorted(declared_files(man)):
         if not os.path.isfile(os.path.join(root, rel)):
-            problems.append(at(f"El manifest declara '{rel}' pero ese archivo no existe.",
+            problems.append(at(L(f"El manifest declara '{rel}' pero ese archivo no existe.", f"The manifest declares '{rel}' but that file doesn't exist."),
                                find_line(os.path.join(root, "__manifest__.py"), re.escape(rel.replace(os.sep, "/")))))
 
 
@@ -207,7 +214,7 @@ def check_declared(path, root, man, problems):
     if rel.split(os.sep)[0] in SKIP_DIRS:
         return
     if man is not None and rel not in declared_files(man) and not referenced_in_code(root, rel):
-        problems.append(f"{rel} no está en 'data' (ni 'demo') del __manifest__.py, así que Odoo no lo cargará.")
+        problems.append(L(f"{rel} no está en 'data' (ni 'demo') del __manifest__.py, así que Odoo no lo cargará.", f"{rel} isn't in 'data' (or 'demo') of __manifest__.py, so Odoo won't load it."))
 
 
 def check_xml(path, root, problems):
@@ -219,7 +226,7 @@ def check_xml(path, root, problems):
     try:
         tree = ET.parse(path)
     except ET.ParseError as e:
-        problems.append(at(f"XML mal formado: {e}", e.position[0] if getattr(e, "position", None) else None))
+        problems.append(at(L(f"XML mal formado: {e}", f"Malformed XML: {e}"), e.position[0] if getattr(e, "position", None) else None))
         return
     man = read_manifest(root) if root else None
     major = major_version(man)
@@ -229,12 +236,12 @@ def check_xml(path, root, problems):
         # ids repetidos solo importan en vistas, menús y acciones (en datos, el segundo registro actualiza al primero)
         if rid and (rec.tag in ("template", "menuitem") or (rec.tag == "record" and str(rec.get("model", "")).startswith("ir."))):
             if rid in seen:
-                problems.append(at(f"id duplicado en el archivo: '{rid}'.", find_line(path, r'id=["\']' + re.escape(rid) + r'["\']', 2)))
+                problems.append(at(L(f"id duplicado en el archivo: '{rid}'.", f"Duplicate id in the file: '{rid}'."), find_line(path, r'id=["\']' + re.escape(rid) + r'["\']', 2)))
             seen.add(rid)
     for el in tree.iter():
         if major and major >= 17 and ("attrs" in el.attrib or ("states" in el.attrib and el.tag in ("field", "button", "div", "group", "page", "span", "label"))):
             attr = "attrs" if "attrs" in el.attrib else "states"
-            problems.append(at(f"<{el.tag} {attr}=...> no existe desde Odoo 17.0: usa invisible/readonly/required con una expresión Python.",
+            problems.append(at(L(f"<{el.tag} {attr}=...> no existe desde Odoo 17.0: usa invisible/readonly/required con una expresión Python.", f"<{el.tag} {attr}=...> doesn't exist since Odoo 17.0: use invisible/readonly/required with a Python expression."),
                                find_line(path, r"\b" + attr + r"\s*=")))
             break
     if major and major >= 18:
@@ -253,10 +260,10 @@ def check_access_csv(path, root, problems):
         with open(path, encoding="utf-8") as f:
             rows = list(csv.reader(io.StringIO(f.read())))
     except Exception as e:
-        problems.append(f"No pude leer el CSV: {e}")
+        problems.append(L(f"No pude leer el CSV: {e}", f"Couldn't read the CSV: {e}"))
         return
     if not rows:
-        problems.append("ir.model.access.csv está vacío.")
+        problems.append(L("ir.model.access.csv está vacío.", "ir.model.access.csv is empty."))
         return
     if [c.strip() for c in rows[0]] != ACCESS_HEADER:
         problems.append(at("Cabecera incorrecta. Debe ser: " + ",".join(ACCESS_HEADER), 1))
@@ -264,12 +271,12 @@ def check_access_csv(path, root, problems):
         if not row or all(not c.strip() for c in row):
             continue
         if len(row) != 8:
-            problems.append(at(f"Línea {i}: tiene {len(row)} columnas, deben ser 8.", i))
+            problems.append(at(L(f"Línea {i}: tiene {len(row)} columnas, deben ser 8.", f"Line {i}: it has {len(row)} columns, it must have 8."), i))
             continue
         if not re.match(r"^([\w]+\.)?model_\w+$", row[2].strip()):
-            problems.append(at(f"Línea {i}: model_id:id '{row[2]}' debería ser model_<modelo_con_guiones_bajos>.", i))
+            problems.append(at(L(f"Línea {i}: model_id:id '{row[2]}' debería ser model_<modelo_con_guiones_bajos>.", f"Line {i}: model_id:id '{row[2]}' should be model_<model_with_underscores>."), i))
         if any(c.strip() not in ("0", "1") for c in row[4:]):
-            problems.append(at(f"Línea {i}: los permisos tienen que ser 0 o 1.", i))
+            problems.append(at(L(f"Línea {i}: los permisos tienen que ser 0 o 1.", f"Line {i}: permissions must be 0 or 1."), i))
     if root:
         check_declared(path, root, read_manifest(root), problems)
 
@@ -314,35 +321,35 @@ def check_oca(root):
 
     version = str(man.get("version", ""))
     if not re.match(r"^\d+\.0\.\d+\.\d+\.\d+$", version):
-        add(man_path, f"OCA: la versión debe ser <serie>.x.y.z, por ejemplo 18.0.1.0.0 (ahora: '{version}').", mline("version"))
+        add(man_path, L(f"OCA: la versión debe ser <serie>.x.y.z, por ejemplo 18.0.1.0.0 (ahora: '{version}').", f"OCA: the version must be <series>.x.y.z, for example 18.0.1.0.0 (now: '{version}')."), mline("version"))
     if man.get("license") not in ("AGPL-3", "LGPL-3"):
-        add(man_path, f"OCA: la licencia debe ser AGPL-3 o LGPL-3 (ahora: '{man.get('license', '')}').", mline("license"))
+        add(man_path, L(f"OCA: la licencia debe ser AGPL-3 o LGPL-3 (ahora: '{man.get('license', '')}').", f"OCA: the license must be AGPL-3 or LGPL-3 (now: '{man.get('license', '')}')."), mline("license"))
     if "Odoo Community Association (OCA)" not in str(man.get("author", "")):
-        add(man_path, "OCA: 'author' debe incluir 'Odoo Community Association (OCA)'.", mline("author"))
+        add(man_path, L("OCA: 'author' debe incluir 'Odoo Community Association (OCA)'.", "OCA: 'author' must include 'Odoo Community Association (OCA)'."), mline("author"))
     if not str(man.get("website", "")).startswith("https://github.com/OCA/"):
-        add(man_path, "OCA: 'website' debe ser la URL del repo de la OCA (https://github.com/OCA/<repo>).", mline("website"))
+        add(man_path, L("OCA: 'website' debe ser la URL del repo de la OCA (https://github.com/OCA/<repo>).", "OCA: 'website' must be the URL of the OCA repo (https://github.com/OCA/<repo>)."), mline("website"))
     if man.get("development_status") not in OCA_STATUS:
-        add(man_path, "OCA (recomendado): agrega 'development_status' (Alpha, Beta, Production/Stable o Mature).", mline("name"), "info")
+        add(man_path, L("OCA (recomendado): agrega 'development_status' (Alpha, Beta, Production/Stable o Mature).", "OCA (recommended): add 'development_status' (Alpha, Beta, Production/Stable or Mature)."), mline("name"), "info")
     if not man.get("summary"):
-        add(man_path, "OCA (recomendado): agrega 'summary', una línea que describa el módulo.", mline("name"), "info")
+        add(man_path, L("OCA (recomendado): agrega 'summary', una línea que describa el módulo.", "OCA (recommended): add 'summary', one line that describes the module."), mline("name"), "info")
     readme = os.path.join(root, "readme")
     for frag, required in (("DESCRIPTION", True), ("CONTRIBUTORS", True), ("USAGE", False)):
         if not any(os.path.isfile(os.path.join(readme, frag + ext)) for ext in (".md", ".rst")):
             if frag == "DESCRIPTION":
-                add(man_path, f"OCA: falta readme/{frag}.md.")
+                add(man_path, L(f"OCA: falta readme/{frag}.md.", f"OCA: readme/{frag}.md is missing."))
             elif required:
-                add(man_path, f"OCA: falta readme/{frag}.md.", None, "warning")
+                add(man_path, L(f"OCA: falta readme/{frag}.md.", f"OCA: readme/{frag}.md is missing."), None, "warning")
             else:
-                add(man_path, f"OCA (recomendado): agrega readme/{frag}.md.", None, "info")
+                add(man_path, L(f"OCA (recomendado): agrega readme/{frag}.md.", f"OCA (recommended): add readme/{frag}.md."), None, "info")
     if not os.path.isfile(os.path.join(root, "README.rst")):
-        add(man_path, "OCA: falta README.rst (lo genera pre-commit / oca-gen-addon-readme a partir de readme/).", None, "warning")
+        add(man_path, L("OCA: falta README.rst (lo genera pre-commit / oca-gen-addon-readme a partir de readme/).", "OCA: README.rst is missing (pre-commit / oca-gen-addon-readme generates it from readme/)."), None, "warning")
     if not os.path.isfile(os.path.join(root, "static", "description", "icon.png")):
-        add(man_path, "OCA: falta static/description/icon.png (pre-commit de la OCA lo agrega).", None, "warning")
+        add(man_path, L("OCA: falta static/description/icon.png (pre-commit de la OCA lo agrega).", "OCA: static/description/icon.png is missing (the OCA pre-commit adds it)."), None, "warning")
     if not os.path.isdir(os.path.join(root, "tests")):
-        add(man_path, "OCA (recomendado): el módulo no tiene tests/.", None, "info")
+        add(man_path, L("OCA (recomendado): el módulo no tiene tests/.", "OCA (recommended): the module has no tests/."), None, "info")
     repo = os.path.dirname(root)
     if not os.path.isfile(os.path.join(repo, ".pre-commit-config.yaml")):
-        add(man_path, "OCA: el repo no tiene .pre-commit-config.yaml (plantilla oca-addons-repo-template).", None, "warning")
+        add(man_path, L("OCA: el repo no tiene .pre-commit-config.yaml (plantilla oca-addons-repo-template).", "OCA: the repo has no .pre-commit-config.yaml (oca-addons-repo-template)."), None, "warning")
     return out
 
 

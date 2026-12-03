@@ -5,7 +5,10 @@
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
 
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+// AV_LANG=en node test/smoke.js → la interfaz en inglés (como la inyecta la extensión)
+const en = process.env.AV_LANG === 'en' ? JSON.stringify(require(path.join(root, 'i18n', 'en.json'))) : null;
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+  .replace('/*__I18N__*/', en ? `window.__I18N = { lang: 'en', en: ${en.replace(/</g, '\\u003c')} };` : '');
 const stub = `<script>
 window.__errors = []; window.__msgs = [];
 window.onerror = (m, s, l, c, e) => { __errors.push(m + ' @' + l + ':' + c); };
@@ -98,7 +101,7 @@ setTimeout(() => {
     p.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     ok('busyBlocksSend', __msgs.filter(m => m.cmd === 'askClaude').length === before && openNode && openNode.kind === 'busy');
     ok('busyChoices', [...document.querySelectorAll('#pbody .actions .btn')].map(b => b.textContent));
-    [...document.querySelectorAll('#pbody .actions .btn')].find(b => b.textContent.includes('copia')).click();
+    [...document.querySelectorAll('#pbody .actions .btn')].find(b => /copia|copy/.test(b.textContent)).click();
     ok('forkSends', JSON.stringify(__msgs.filter(m => m.cmd === 'askClaude').pop()));
     send({ type: 'askState', running: false, ok: true, quiet: true });
     send({ type: 'sessionOwner', owner: null });
@@ -188,7 +191,7 @@ setTimeout(() => {
         ok('srvBtn', document.querySelector('#srvBtn').textContent);
         document.querySelector('#srvBtn').click();
         ok('srvPanel', [...document.querySelectorAll('#pbody .btn')].map(b => b.textContent));
-        [...document.querySelectorAll('#pbody .btn')].find(b => b.textContent.includes('Reiniciar')).click();
+        [...document.querySelectorAll('#pbody .btn')].find(b => /Reiniciar|Restart/.test(b.textContent)).click();
         ok('srvRestartMsg', JSON.stringify(__msgs.filter(m => m.cmd === 'odooServer').pop()));
         closePanel();
         toggleChat(true); measureUi();

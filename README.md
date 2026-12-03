@@ -39,6 +39,8 @@ Open it with the **Agentes** button in the status bar, or with *Agent Viewer: Ab
 - **📁 Files**: a folder tree of the files Claude read (👁), edited (✏️) or created (➕), how many times and by which agent, for this turn or the whole chat. The file being touched right now is highlighted; click to open it.
 - **📊 Usage**: chat cost, tokens generated, current context size and plan limits; tokens generated and context size per turn (click a bar to see that turn); a table per agent and per model.
 - **📜 History** shows the whole chat turn by turn (your message, tools, subagents and how long it took); earlier turns are folded.
+- **Review or undo a turn**: turns where Claude edited files get **🔍 Changes** (every diff of the turn side by side) and **↩ Undo** (puts those files back as they were before the turn, after a confirmation; files changed later are flagged and kept unless you choose otherwise). Changes Claude made with terminal commands aren't recorded, so they can't be shown or undone.
+- **Sounds**: a chime when Claude starts, when it stops because it needs you (a permission or a question) and when it finishes. **🔊/🔇** in the top bar mutes them.
 
 <p align="center"><img src="media/office.png" alt="Office view" width="900"><br><sub>🏢 Office: Claude splits the work among three subagents; each monitor shows the tool in use.</sub></p>
 <p align="center"><img src="media/office-styles.png" alt="Office styles" width="900"><br><sub>The same office in the 🕹️ Cybercafé style (there are 6 styles).</sub></p>
@@ -96,6 +98,7 @@ They turn on when the workspace contains `__manifest__.py`. In other projects no
 - It waits until the database loads and tells you whether it started cleanly; errors link to the file and line, with **Send to Claude**.
 - The log goes to `~/.config/odoo-kit/run/`, shows up in the **Odoo · servidor** output, and Claude reads it with `odoo_log`.
 - Odoo runs on its own: **Reload Window** doesn't stop it, and VS Code picks it up again.
+- **🐞 Start in debug mode**: starts Odoo under `debugpy` (the one from the *Python Debugger* extension) and attaches VS Code, so your breakpoints work. It uses a single process (`--workers=0`) and stays on across restarts, including Claude's, until you stop the server.
 - **Claude can do it too**: the `odoo_server` tool of the odoo-kit plugin (status, start, stop, restart with `update`/`install`) asks VS Code to restart Odoo and returns whether it loaded, the errors and the last log lines. So after changing a module Claude restarts with `-u` and checks the result itself. Claude Code asks for your permission the first time.
 
 <p align="center"><img src="media/odoo-server.png" alt="Odoo server" width="900"><br><sub>The 🟢 Odoo panel: start, stop, restart (also with <code>-u</code>), the log and the exact command. Claude does the same with <code>odoo_server</code>.</sub></p>
@@ -164,11 +167,11 @@ Every warning also offers **💬 Ask Claude to fix it**.
   - **Code**: the class that defines the model and every module that extends it, with file and line.
 - **Code ↔ database**: compares the installed modules' code (same `addons_path` as Odoo) with the database. Fields that are in the code but not yet in the database show up dashed in orange ("needs updating"), with an **🔄 Update** button that restarts Odoo with `-u`; fields still in the database but gone from the code are crossed out.
 
-<p align="center"><img src="media/db-schema.png" alt="Database viewer: relations" width="900"><br><sub>A model in the middle with everything related to it. The orange field is in the code but not yet in the database.</sub></p>
+<p align="center"><img src="media/en-db-schema.png" alt="Database viewer: relations" width="900"><br><sub>A model in the middle with everything related to it. The orange field is in the code but not yet in the database.</sub></p>
 
-<p align="center"><img src="media/db-data.png" alt="Database viewer: data" width="900"><br><sub>The table's rows, read-only. Click a related value to jump to that record.</sub></p>
+<p align="center"><img src="media/en-db-data.png" alt="Database viewer: data" width="900"><br><sub>The table's rows, read-only. Click a related value to jump to that record.</sub></p>
 
-<p align="center"><img src="media/db-module.png" alt="Database viewer: module" width="900"><br><sub>Every model of a module and how they connect.</sub></p>
+<p align="center"><img src="media/en-db-module.png" alt="Database viewer: module" width="900"><br><sub>Every model of a module and how they connect.</sub></p>
 - Read straight from PostgreSQL, read-only, with the Python of your Odoo environment and the `db_*` settings of your `.conf`: no master password or Odoo user needed, and Odoo doesn't have to be running.
 
 **Connect Claude to your Odoo** (**🔌 Connect**; reading the database is read-only). Claude can look up real fields, final views after inheritance, installed modules and the server log in your test database. The connection is stored only on your computer, with permissions 600.
@@ -189,6 +192,7 @@ claude plugin install odoo-kit@odoo-claude-tools
 ### Settings
 | Setting | Default | |
 |---|---|---|
+| `agentViewer.language` | `auto` | Language of the extension: `es` (Español), `en` (English) or `auto` (follows VS Code). Also in the viewer's **⋯ → 🌐 Idioma / Language** |
 | `agentViewer.mode` | `approve` | What Claude may do with the send button: `manual` (plan), `approve` (asks for each edit/command), `auto` (no questions) |
 | `odooKit.serverUrl` | empty | Odoo server for 🗄️ Databases (empty = Claude connection or `.conf`) |
 | `odooKit.checkOnSave` | `true` | Check Odoo files on open/save |
@@ -228,6 +232,8 @@ Mira a [Claude Code](https://code.claude.com) trabajar, en vivo y animado. Cada 
 - **📁 Archivos**: un árbol de carpetas con los archivos que Claude leyó (👁), editó (✏️) o creó (➕), cuántas veces y qué agente, en este turno o en todo el chat. El que se está tocando en ese momento se resalta; clic para abrirlo.
 - **📊 Consumo**: coste del chat, tokens generados, tamaño del contexto y límites del plan; tokens generados y contexto por turno (clic en una barra para ver ese turno); una tabla por agente y por modelo.
 - **📜 Historial** muestra todo el chat turno a turno (tu mensaje, herramientas, subagentes y cuánto tardó); los turnos anteriores quedan plegados.
+- **Ver o deshacer un turno**: los turnos en los que Claude editó archivos tienen **🔍 Cambios** (todas las diferencias del turno juntas) y **↩ Deshacer** (devuelve esos archivos a como estaban antes del turno, tras confirmar; los que cambiaron después se marcan y no se tocan salvo que lo elijas). Lo que Claude cambia con comandos de terminal no queda registrado, así que no se ve ni se deshace.
+- **Sonidos**: al empezar, cuando Claude se para porque te necesita (un permiso o una pregunta) y al terminar. **🔊/🔇** en la barra superior los silencia.
 
 <p align="center"><img src="media/office.png" alt="Vista oficina" width="900"><br><sub>🏢 Oficina: Claude reparte el trabajo entre tres subagentes; cada monitor muestra la herramienta que usa.</sub></p>
 <p align="center"><img src="media/office-styles.png" alt="Estilos de oficina" width="900"><br><sub>La misma oficina con el estilo 🕹️ Cibercafé (hay 6 estilos).</sub></p>
@@ -285,6 +291,7 @@ Se activan si el workspace tiene `__manifest__.py`. En otros proyectos no aparec
 - Espera a que la base cargue y te dice si arrancó bien; los errores llevan al archivo y la línea, con **Enviar a Claude**.
 - El log se guarda en `~/.config/odoo-kit/run/`, se ve en la salida **Odoo · servidor** y Claude lo lee con `odoo_log`.
 - Odoo corre por su cuenta: **Reload Window** no lo detiene y VS Code lo vuelve a encontrar.
+- **🐞 Iniciar en depuración**: arranca Odoo con `debugpy` (el de la extensión *Python Debugger*) y conecta VS Code, así que tus puntos de parada funcionan. Usa un solo proceso (`--workers=0`) y se mantiene en los reinicios, también los de Claude, hasta que detengas el servidor.
 - **Claude también puede hacerlo**: la herramienta `odoo_server` del plugin odoo-kit (estado, iniciar, detener, reiniciar con `update`/`install`) le pide a VS Code que reinicie Odoo y devuelve si cargó, los errores y las últimas líneas del log. Así, después de cambiar un módulo, Claude reinicia con `-u` y comprueba el resultado él mismo. Claude Code te pide permiso la primera vez.
 
 <p align="center"><img src="media/odoo-server.png" alt="Servidor de Odoo" width="900"><br><sub>El panel 🟢 Odoo: iniciar, detener, reiniciar (también con <code>-u</code>), el log y cómo se arranca. Claude hace lo mismo con <code>odoo_server</code>.</sub></p>
@@ -378,6 +385,7 @@ claude plugin install odoo-kit@odoo-claude-tools
 ### Ajustes
 | Ajuste | Por defecto | |
 |---|---|---|
+| `agentViewer.language` | `auto` | Idioma de la extensión: `es` (Español), `en` (English) o `auto` (sigue a VS Code). También en el menú **⋯ → 🌐 Idioma / Language** del visor |
 | `agentViewer.mode` | `approve` | Qué puede hacer Claude con el botón de enviar: `manual` (plan), `approve` (pregunta cada edición/comando), `auto` (sin preguntar) |
 | `odooKit.serverUrl` | vacío | Servidor de Odoo para 🗄️ Bases (vacío = conexión de Claude o `.conf`) |
 | `odooKit.checkOnSave` | `true` | Revisar los archivos de Odoo al abrir/guardar |

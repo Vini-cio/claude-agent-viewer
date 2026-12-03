@@ -1,4 +1,5 @@
 'use strict';
+const { t: _t } = require('./i18n');
 // Ayudante OCA: revisar un módulo con las reglas de la OCA, ejecutar pre-commit, crear readme/ y preparar migraciones.
 const vscode = require('vscode');
 const cp = require('child_process');
@@ -26,9 +27,9 @@ function activate(context, hub) {
   }
 
   async function check(uri) {
-    const root = await oneModule(uri, 'OCA: revisar módulo');
+    const root = await oneModule(uri, _t('OCA: revisar módulo'));
     if (!root) return;
-    cp.execFile(python(), [checker, '--oca', root], { timeout: 60000 }, (err, stdout) => {
+    cp.execFile(python(), [checker, '--oca', root], { timeout: 60000, env: { ...process.env, ODOO_KIT_LANG: require('./i18n').current() } }, (err, stdout) => {
       let probs = []; try { probs = JSON.parse(stdout || '[]'); } catch (_) { /* nada */ }
       ocaDiag.clear();
       const byFile = new Map();
@@ -41,44 +42,44 @@ function activate(context, hub) {
       for (const [f, ds] of byFile) ocaDiag.set(vscode.Uri.file(f), ds);
       const n = l => probs.filter(p => p.level === l).length;
       const name = path.basename(root);
-      hub.viewer({ type: 'odooNote', icon: n('error') ? '🟠' : '🟢', text: `OCA ${name}: ${n('error')} errores, ${n('warning')} avisos, ${n('info')} recomendaciones` });
-      if (!probs.length) return vscode.window.showInformationMessage(`OCA: ${name} cumple las reglas revisadas.`);
+      hub.viewer({ type: 'odooNote', icon: n('error') ? '🟠' : '🟢', text: _t`OCA ${name}: ${n('error')} errores, ${n('warning')} avisos, ${n('info')} recomendaciones` });
+      if (!probs.length) return vscode.window.showInformationMessage(_t`OCA: ${name} cumple las reglas revisadas.`);
       vscode.commands.executeCommand('workbench.actions.view.problems');
-      vscode.window.showWarningMessage(`OCA: ${name} tiene ${n('error')} error(es), ${n('warning')} aviso(s) y ${n('info')} recomendación(es).`, 'Crear readme/', 'Pedir a Claude que lo arregle')
+      vscode.window.showWarningMessage(_t`OCA: ${name} tiene ${n('error')} error(es), ${n('warning')} aviso(s) y ${n('info')} recomendación(es).`, _t('Crear readme/'), _t('Pedir a Claude que lo arregle'))
         .then(c => {
-          if (c === 'Crear readme/') readme(vscode.Uri.file(root));
-          if (c === 'Pedir a Claude que lo arregle') U.sendToClaude(`Usa /odoo-kit:oca-check en ${root} y corrige lo que reporte para dejar el módulo listo para un PR en la OCA. Antes de ejecutar pre-commit, avísame.`, 'el pedido');
+          if (c === _t('Crear readme/')) readme(vscode.Uri.file(root));
+          if (c === _t('Pedir a Claude que lo arregle')) U.sendToClaude(_t`Usa /odoo-kit:oca-check en ${root} y corrige lo que reporte para dejar el módulo listo para un PR en la OCA. Antes de ejecutar pre-commit, avísame.`, _t('el pedido'));
         });
     });
   }
 
   async function preCommit(uri) {
-    const root = await oneModule(uri, 'OCA: pre-commit del módulo');
+    const root = await oneModule(uri, _t('OCA: pre-commit del módulo'));
     if (!root) return;
     const repo = gitRoot(root);
-    if (!repo) return vscode.window.showWarningMessage('OCA: el módulo no está en un repositorio git.');
-    if (!U.exists(path.join(repo, '.pre-commit-config.yaml'))) return vscode.window.showWarningMessage('OCA: el repo no tiene .pre-commit-config.yaml (usa la plantilla oca-addons-repo-template).');
-    const ok = await vscode.window.showWarningMessage(`pre-commit puede MODIFICAR archivos de ${path.basename(root)} (formato, README.rst, icono). ¿Ejecutar?`, { modal: true }, 'Ejecutar');
-    if (ok !== 'Ejecutar') return;
+    if (!repo) return vscode.window.showWarningMessage(_t('OCA: el módulo no está en un repositorio git.'));
+    if (!U.exists(path.join(repo, '.pre-commit-config.yaml'))) return vscode.window.showWarningMessage(_t('OCA: el repo no tiene .pre-commit-config.yaml (usa la plantilla oca-addons-repo-template).'));
+    const ok = await vscode.window.showWarningMessage(_t`pre-commit puede MODIFICAR archivos de ${path.basename(root)} (formato, README.rst, icono). ¿Ejecutar?`, { modal: true }, _t('Ejecutar'));
+    if (ok !== _t('Ejecutar')) return;
     const t = vscode.window.createTerminal({ name: `OCA pre-commit: ${path.basename(root)}`, cwd: repo });
     t.show();
     const rel = path.relative(repo, root);
     t.sendText(`command -v pre-commit >/dev/null || { echo "Instala pre-commit: pip install pre-commit"; exit 1; } ; pre-commit run --files $(git ls-files "${rel}") ; git status --short "${rel}"`);
-    hub.viewer({ type: 'odooNote', icon: '🧹', text: `pre-commit de la OCA en ${path.basename(root)}` });
+    hub.viewer({ type: 'odooNote', icon: '🧹', text: _t`pre-commit de la OCA en ${path.basename(root)}` });
   }
 
   async function readme(uri) {
-    const root = await oneModule(uri, 'OCA: crear readme/');
+    const root = await oneModule(uri, _t('OCA: crear readme/'));
     if (!root) return;
     const dir = path.join(root, 'readme');
     fs.mkdirSync(dir, { recursive: true });
-    let who = 'Tu Nombre <tu@email.com>';
+    let who = _t('Tu Nombre <tu@email.com>');
     try { const n = cp.execFileSync('git', ['config', 'user.name'], { cwd: root, encoding: 'utf8' }).trim(); if (n) who = n; } catch (_) { /* sin git */ }
     let man = {}; try { man = fs.readFileSync(path.join(root, '__manifest__.py'), 'utf8'); } catch (_) { /* nada */ }
     const title = (String(man).match(/["']name["']\s*:\s*["']([^"']+)/) || [])[1] || path.basename(root);
     const files = {
-      'DESCRIPTION.md': `Este módulo ${title.toLowerCase()}...\n\n<!-- Explica qué hace el módulo y para quién, en 2-4 frases. -->\n`,
-      'USAGE.md': `Para usar este módulo:\n\n1. ...\n2. ...\n`,
+      'DESCRIPTION.md': _t`Este módulo ${title.toLowerCase()}...\n\n<!-- Explica qué hace el módulo y para quién, en 2-4 frases. -->\n`,
+      'USAGE.md': _t`Para usar este módulo:\n\n1. ...\n2. ...\n`,
       'CONTRIBUTORS.md': `- ${who}\n`,
     };
     const created = [];
@@ -86,21 +87,21 @@ function activate(context, hub) {
       const p = path.join(dir, f);
       if (!['.md', '.rst'].some(ext => U.exists(path.join(dir, f.replace('.md', ext))))) { fs.writeFileSync(p, txt); created.push(f); }
     }
-    if (!created.length) return vscode.window.showInformationMessage('OCA: readme/ ya tiene sus fragmentos.');
+    if (!created.length) return vscode.window.showInformationMessage(_t('OCA: readme/ ya tiene sus fragmentos.'));
     vscode.window.showTextDocument(vscode.Uri.file(path.join(dir, created[0])));
-    vscode.window.showInformationMessage(`OCA: creé readme/${created.join(', readme/')}. Complétalos (o pídeselo a Claude).`);
+    vscode.window.showInformationMessage(_t`OCA: creé readme/${created.join(', readme/')}. Complétalos (o pídeselo a Claude).`);
   }
 
   async function migration(uri) {
-    const root = await oneModule(uri, 'OCA: preparar migración');
+    const root = await oneModule(uri, _t('OCA: preparar migración'));
     if (!root) return;
     const name = path.basename(root);
     let manText = ''; try { manText = fs.readFileSync(path.join(root, '__manifest__.py'), 'utf8'); } catch (_) { /* nada */ }
     const from = ((manText.match(/["']version["']\s*:\s*["'](\d+)\.0/) || [])[1]) || '';
     const options = ['16.0', '17.0', '18.0', '19.0', '20.0'].filter(v => !from || +v > +from);
-    const to = await vscode.window.showQuickPick(options, { title: `Migrar ${name}` + (from ? ` desde ${from}.0` : ''), placeHolder: 'Versión destino' });
+    const to = await vscode.window.showQuickPick(options, { title: _t`Migrar ${name}` + (from ? _t` desde ${from}.0` : ''), placeHolder: _t('Versión destino') });
     if (!to) return;
-    const src = from ? `${from}.0` : '<versión-origen>';
+    const src = from ? `${from}.0` : _t('<versión-origen>');
     const md = `# Migración de ${name}: ${src} → ${to}
 
 Proceso de la OCA. Confírmalo en la wiki: https://github.com/OCA/maintainer-tools/wiki/Migration-to-version-${to}
@@ -133,8 +134,8 @@ odoo-module-migrator --directory . --modules ${name} --init-version-name ${src} 
 `;
     const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content: md });
     await vscode.window.showTextDocument(doc);
-    const c = await vscode.window.showInformationMessage(`Checklist de migración de ${name} a ${to} lista.`, 'Pedir a Claude que lo migre');
-    if (c) U.sendToClaude(`Usa el subagente odoo-kit:odoo-migrator para migrar el módulo ${name} (${root}) de ${src} a ${to}, siguiendo el proceso de la OCA. Antes de tocar git, muéstrame los comandos.`, 'el pedido');
+    const c = await vscode.window.showInformationMessage(_t`Checklist de migración de ${name} a ${to} lista.`, _t('Pedir a Claude que lo migre'));
+    if (c) U.sendToClaude(_t`Usa el subagente odoo-kit:odoo-migrator para migrar el módulo ${name} (${root}) de ${src} a ${to}, siguiendo el proceso de la OCA. Antes de tocar git, muéstrame los comandos.`, _t('el pedido'));
   }
 
   context.subscriptions.push(

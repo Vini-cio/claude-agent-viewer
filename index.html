@@ -158,6 +158,9 @@
   .tnode.agent { border-left-color: var(--sub); }
   .trow { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
   .trow:hover { background: var(--bg2); }
+  .tacts { display: inline-flex; gap: 4px; margin-left: 4px; flex: none; }
+  .tbtn { font: inherit; font-size: 11px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--code); color: var(--text); cursor: pointer; }
+  .tbtn:hover { border-color: var(--accent); }
   .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--tool); animation: pulse 1s infinite; }
   .done > .trow .dot { background: var(--ok); animation: none; }
   .error > .trow .dot { background: var(--err); animation: none; }
@@ -311,6 +314,7 @@
     <button class="btn odoo odooonly" id="srvBtn" data-tip="Servidor de Odoo: iniciar, detener, reiniciar">⚪ Odoo</button>
     <button class="btn odoo odooonly" id="dbBtn" title="Bases de datos de Odoo: crear, duplicar, copia de seguridad, restaurar…">🗄️ Bases</button>
     <button class="btn icon" id="tlBtn" data-tip="Línea de tiempo: qué hizo cada agente y cuándo">⏱</button>
+    <button class="btn icon" id="soundBtn" data-tip="Sonidos: al empezar, cuando Claude te necesita y al terminar. Clic para silenciar">🔊</button>
     <span class="seg"><button class="btn icon on" id="vGraph" data-view="scene" data-tip="Escena: los agentes en vivo">🤖</button><button class="btn icon" id="vOffice" data-view="office" data-tip="Oficina: cada agente en su escritorio">🏢</button><button class="btn icon" id="vFiles" data-view="files" data-tip="Archivos: qué leyó, editó o creó Claude">📁</button><button class="btn icon" id="vUsage" data-view="usage" data-tip="Consumo: coste, tokens y límites">📊</button><button class="btn icon" id="vTree" data-view="history" data-tip="Historial: todo el chat, turno a turno">📜</button></span>
     <span class="menuwrap">
       <button class="btn" id="more" title="Más opciones">⋯</button>
@@ -325,6 +329,7 @@
         <button class="mi odooonly" id="oConnect" title="Darle a Claude acceso de solo lectura a tu Odoo">🔌 Conectar Claude con Odoo</button>
         <hr class="vsonly">
         <button class="mi vsonly" id="claudePanel" title="Panel Claude: chats por proyecto, agentes y automatizaciones, consumo y límites">📊 Panel de consumo</button>
+        <button class="mi vsonly" id="langBtn" title="Español / English">🌐 Idioma / Language</button>
         <button class="mi vsonly" id="guide" title="Guía de todas las funciones (English / Español)">❓ Guía</button>
       </div>
     </span>
@@ -371,6 +376,32 @@
 
 <script>
 'use strict';
+/*__I18N__*/
+// idioma: la extensión define window.__I18N (español = texto original; inglés = diccionario con el español como clave)
+const I18N = window.__I18N || { lang: 'es', en: {} };
+function _t(s, ...v) {
+  const EN = I18N.lang === 'en' ? I18N.en : null;
+  if (Array.isArray(s) && s.raw) {
+    const key = s.join('{}'), tr = EN && EN[key];
+    if (tr != null) { if (/\{\d+\}/.test(tr)) return tr.replace(/\{(\d+)\}/g, (m, i) => String(v[+i])); let k = 0; return tr.replace(/\{\}/g, () => String(v[k++])); }
+    let out = s[0]; v.forEach((x, i) => { out += String(x) + s[i + 1]; }); return out;
+  }
+  return EN && EN[s] != null ? EN[s] : s;
+}
+// el texto fijo del HTML (botones, títulos, ayudas) se traduce una vez al cargar
+function translateDom(root) {
+  if (I18N.lang !== 'en') return;
+  const EN = I18N.en, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const s = n.nodeValue, k = s.trim();
+    if (k && EN[k] != null) n.nodeValue = s.slice(0, s.indexOf(k)) + EN[k] + s.slice(s.indexOf(k) + k.length);
+  }
+  for (const e of root.querySelectorAll('[title],[data-tip],[placeholder],[alt],[aria-label]'))
+    for (const a of ['title', 'data-tip', 'placeholder', 'alt', 'aria-label']) { const v = e.getAttribute(a); if (v && EN[v.trim()] != null) e.setAttribute(a, EN[v.trim()]); }
+}
+document.documentElement.lang = I18N.lang;
+translateDom(document.body);
+
 const $ = s => document.querySelector(s);
 const TAU = Math.PI * 2;
 const COL = { root: '#5fb4ff', sub: '#b18cff', tool: '#e0a83a', ok: '#3fcf8e', err: '#ff6b6b', text: '#dfe6f5', muted: '#7d89a6' };
@@ -429,7 +460,7 @@ function resetState(prompt, t0) {
 const WAITS_FOR_USER = new Set(['AskUserQuestion', 'ExitPlanMode']);
 function summarize(input) {
   if (!input) return '';
-  if (Array.isArray(input.questions)) return ((input.questions[0] || {}).question || 'Pregunta').replace(/\s+/g, ' ');
+  if (Array.isArray(input.questions)) return ((input.questions[0] || {}).question || _t('Pregunta')).replace(/\s+/g, ' ');
   if (typeof input.plan === 'string') return 'Plan: ' + input.plan.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim();
   const v = input.description || input.command || input.file_path || input.pattern || input.path
          || input.url || input.query || input.prompt;
@@ -477,13 +508,13 @@ function handle(ev) {
       if (msg.id && !S.seenMsg.has(msg.id)) { S.seenMsg.add(msg.id); S.outTok += u.output_tokens || 0; }
     }
     for (const b of content) {
-      if (b.type === 'thinking') say(agent, b.thinking && b.thinking.trim() ? b.thinking : 'pensando…', true);
+      if (b.type === 'thinking') say(agent, b.thinking && b.thinking.trim() ? b.thinking : _t('pensando…'), true);
       if (b.type === 'text' && b.text.trim()) { say(agent, b.text); agent.texts.push(b.text); }
       if (b.type === 'tool_use') {
         const isAgent = b.name === 'Agent' || b.name === 'Task';
         addNode(b.id, isAgent ? 'agent' : 'tool', agent.id, {
           name: b.name, input: b.input,
-          label: isAgent ? (b.input && b.input.subagent_type) || 'subagente' : b.name,
+          label: isAgent ? (b.input && b.input.subagent_type) || _t('subagente') : b.name,
           summary: isAgent ? (b.input && b.input.description) || summarize(b.input) : summarize(b.input),
           prompt: isAgent && b.input ? b.input.prompt : null,
         });
@@ -917,9 +948,9 @@ function drawLabels(g, a, now) {
   g.font = `12px ${SANS}`; g.fillStyle = COL.text; g.globalAlpha = .75;
   g.fillText(fit(a.summary || '', 190), 0, 88);
   g.font = `11px ${SANS}`; g.fillStyle = COL.muted; g.globalAlpha = 1;
-  const state = a.status === 'run' ? '' : a.status === 'error' ? ' · ✗ error' : ' · ✓ listo';
+  const state = a.status === 'run' ? '' : a.status === 'error' ? _t(' · ✗ error') : _t(' · ✓ listo');
   g.fillText(a.tester ? `${a.statsText || ''}${a.statsText ? ' · ' : ''}${fmtDur((a.end || Date.now()) - a.start)}${state}`
-                      : `${a.toolCount} herramientas · ${fmtDur((a.end || clock()) - a.start)}${state}`, 0, 105);
+                      : _t`${a.toolCount} herramientas · ${fmtDur((a.end || clock()) - a.start)}${state}`, 0, 105);
   // estante: las últimas 8 herramientas terminadas
   const list = a.shelf.slice(-8), extra = a.shelf.length - list.length, gap = 25, y = 136;
   const x0 = -(list.length - 1) * gap / 2;
@@ -977,7 +1008,7 @@ function drawCards(g, a, now) {
   });
   if (running.length > shown.length) {
     g.font = `11px ${SANS}`; g.fillStyle = COL.muted; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText(`+${running.length - shown.length} en curso`, a.x + 50 * sc, a.y - (104 + shown.length * 38) * sc + 15);
+    g.fillText(_t`+${running.length - shown.length} en curso`, a.x + 50 * sc, a.y - (104 + shown.length * 38) * sc + 15);
   }
 }
 
@@ -1064,8 +1095,8 @@ function drawSigns(g, now) {
   if (!sign || !sign.owner || sign.kind === 'waiting') return;
   const a = sign.owner, sc = scl(a), oy = a.y + ((a.fl || 0) - 8) * sc, wob = Math.sin(now / 260) * 2, h = 34;
   const boards = sign.kind === 'question'
-    ? [{ x: 0, y: -122, w: 128, text: '💬 Responder', col: COL.root, act: 'open' }]
-    : [{ x: -62, y: -114 + wob, w: 72, text: '✓ Sí', col: COL.ok, act: 'yes' }, { x: 62, y: -114 - wob, w: 72, text: '✗ No', col: COL.err, act: 'no' }];
+    ? [{ x: 0, y: -122, w: 128, text: _t('💬 Responder'), col: COL.root, act: 'open' }]
+    : [{ x: -62, y: -114 + wob, w: 72, text: _t('✓ Sí'), col: COL.ok, act: 'yes' }, { x: 62, y: -114 - wob, w: 72, text: '✗ No', col: COL.err, act: 'no' }];
   g.save(); g.translate(a.x, oy); g.scale(sc, sc);
   for (const bd of boards) {
     const hov = hover && hover.kind === 'sign' && hover.act === bd.act;
@@ -1086,15 +1117,15 @@ function drawSigns(g, now) {
 }
 function describeReq(r) {
   const i = r.input || {}, file = i.file_path || i.notebook_path, base = file ? String(file).split(/[\\/]/).pop() : '';
-  if (/^(Edit|MultiEdit|NotebookEdit)$/.test(r.tool)) return `¿Aplico este cambio en ${base}?`;
-  if (r.tool === 'Write') return `¿Escribo ${base}?`;
-  if (r.tool === 'Bash') return `¿Ejecuto este comando? ${String(i.command || '').replace(/\s+/g, ' ').slice(0, 90)}`;
-  if (r.tool === 'ExitPlanMode') return '¿Sigo con este plan?';
-  if (r.tool === 'AskUserQuestion') return ((i.questions || [])[0] || {}).question || 'Tengo una pregunta';
-  if (r.tool === 'WebFetch') return `¿Abro ${i.url}?`;
-  if (r.tool === 'WebSearch') return `¿Busco "${i.query}"?`;
-  if (/^(Agent|Task)$/.test(r.tool)) return `¿Lanzo un subagente? ${i.description || ''}`;
-  return `¿Uso ${r.tool.replace(/^mcp__/, '').replace(/__/g, ' · ')}? ${summarize(i).slice(0, 70)}`;
+  if (/^(Edit|MultiEdit|NotebookEdit)$/.test(r.tool)) return _t`¿Aplico este cambio en ${base}?`;
+  if (r.tool === 'Write') return _t`¿Escribo ${base}?`;
+  if (r.tool === 'Bash') return _t`¿Ejecuto este comando? ${String(i.command || '').replace(/\s+/g, ' ').slice(0, 90)}`;
+  if (r.tool === 'ExitPlanMode') return _t('¿Sigo con este plan?');
+  if (r.tool === 'AskUserQuestion') return ((i.questions || [])[0] || {}).question || _t('Tengo una pregunta');
+  if (r.tool === 'WebFetch') return _t`¿Abro ${i.url}?`;
+  if (r.tool === 'WebSearch') return _t`¿Busco "${i.query}"?`;
+  if (/^(Agent|Task)$/.test(r.tool)) return _t`¿Lanzo un subagente? ${i.description || ''}`;
+  return _t`¿Uso ${r.tool.replace(/^mcp__/, '').replace(/__/g, ' · ')}? ${summarize(i).slice(0, 70)}`;
 }
 
 function drawBubble(g, a, now) {
@@ -1117,7 +1148,7 @@ function drawBubble(g, a, now) {
     g.save(); g.globalAlpha = Math.min(1, age * 5) * Math.min(1, (life - age) * 1.5);
     g.font = `12.5px ${SANS}`;
     const V = viewBounds();
-    const txt = a.bubble === 'pensando…' ? '' : fit(a.bubble, Math.min(230, V.x1 - V.x0 - 40)), w = txt ? g.measureText(txt).width + 26 : 58, h = 30;
+    const txt = a.bubble === _t('pensando…') ? '' : fit(a.bubble, Math.min(230, V.x1 - V.x0 - 40)), w = txt ? g.measureText(txt).width + 26 : 58, h = 30;
     const cx = a.x, x = Math.max(V.x0, Math.min(V.x1 - w, cx - w / 2)), y = Math.max(V.y0, a.y - 118 * sc - h), k = easeBack(age / .35);
     g.translate(cx, y + h); g.scale(k, k); g.translate(-cx, -(y + h));
     g.fillStyle = 'rgba(32,42,74,.96)'; g.strokeStyle = a.color; g.lineWidth = 1.2;
@@ -1263,22 +1294,22 @@ function draw(now) {
 // ---------- Oficina ----------
 // Estilos de oficina: cada uno define suelo, pared, ventanas, muebles y adornos (todo dibujado, sin imágenes)
 const OFFICES = {
-  night: { label: '🌙 Oscura', floor: ['#141c33', '#10172b'], pattern: 'tiles', grid: 'rgba(70,92,150,.22)', wall: ['#0b1226', '#17213f'],
+  night: { label: _t('🌙 Oscura'), floor: ['#141c33', '#10172b'], pattern: 'tiles', grid: 'rgba(70,92,150,.22)', wall: ['#0b1226', '#17213f'],
            windows: 'night', frame: '#3a4d7a', desk: ['#5a4330', '#46331f', '#2c2016'], monitor: '#0a0f1d', stand: '#26304d', glow: 'rgba(255,196,120,.07)',
            rug: 'rgba(6,10,22,.7)', decor: ['🪴', '🗄️', '💡', '🪴'] },
-  color: { label: '🎨 Colorida', floor: ['#ffd9a8', '#ffc98a'], pattern: 'checker', wall: ['#6fd6c8', '#9b87f5'],
+  color: { label: _t('🎨 Colorida'), floor: ['#ffd9a8', '#ffc98a'], pattern: 'checker', wall: ['#6fd6c8', '#9b87f5'],
            windows: 'day', posters: ['#ff6b9a', '#ffd166', '#06d6a0', '#4cc9f0'], frame: '#ffffff', desk: ['#ff8a65', '#f4511e', '#5e35b1'], monitor: '#1b1446', stand: '#5e35b1',
            rug: 'rgba(46,26,84,.8)', decor: ['🪴', '🎈', '🛋️', '🌵'] },
-  white: { label: '🤍 Blanca', floor: ['#eef1f6', '#e5e9f0'], pattern: 'tiles', grid: 'rgba(150,162,185,.35)', wall: ['#ffffff', '#eef1f6'],
+  white: { label: _t('🤍 Blanca'), floor: ['#eef1f6', '#e5e9f0'], pattern: 'tiles', grid: 'rgba(150,162,185,.35)', wall: ['#ffffff', '#eef1f6'],
            windows: 'bright', frame: '#cfd6e2', desk: ['#ffffff', '#eceff4', '#d9dfe8'], deskLine: '#b7c1d0', monitor: '#1d2433', stand: '#aab4c4',
            rug: 'rgba(28,36,56,.78)', decor: ['🪴', '🌿', '📚', '🪴'] },
-  tower: { label: '🏙️ Edificio', floor: ['#3a4256', '#343b4e'], pattern: 'carpet', wall: ['#1a2132', '#1a2132'],
+  tower: { label: _t('🏙️ Edificio'), floor: ['#3a4256', '#343b4e'], pattern: 'carpet', wall: ['#1a2132', '#1a2132'],
            windows: 'skyline', frame: '#8b97ad', desk: ['#b8c9da', '#93a8bd', 'rgba(130,160,190,.32)'], deskLine: '#c9d6e4', monitor: '#0d1220', stand: '#8b97ad',
            rug: 'rgba(10,14,26,.72)', decor: ['🪴', '🖨️', '🗂️', '🪴'] },
-  home:  { label: '🏡 Casa', floor: ['#8d5c36', '#7c4f2d'], pattern: 'planks', wall: ['#efe0c2', '#ddc79f'],
+  home:  { label: _t('🏡 Casa'), floor: ['#8d5c36', '#7c4f2d'], pattern: 'planks', wall: ['#efe0c2', '#ddc79f'],
            windows: 'home', frame: '#8a6a44', desk: ['#a8743f', '#8a5d30', '#5d3b1c'], monitor: '#151515', stand: '#5d3b1c', glow: 'rgba(255,190,110,.08)',
            rug: 'rgba(52,30,14,.8)', decor: ['🛋️', '🐈', '📚', '🪴', '🧸'] },
-  cyber: { label: '🕹️ Cibercafé', floor: ['#08060f', '#08060f'], pattern: 'neon', grid: 'rgba(255,43,214,.38)', wall: ['#08041a', '#160a33'],
+  cyber: { label: _t('🕹️ Cibercafé'), floor: ['#08060f', '#08060f'], pattern: 'neon', grid: 'rgba(255,43,214,.38)', wall: ['#08041a', '#160a33'],
            windows: 'neon', frame: '#ff2bd6', desk: ['#20203a', '#15152a', '#0c0c1a'], deskLine: '#00e5ff', monitor: '#03020a', stand: '#ff2bd6', glow: 'rgba(0,229,255,.07)',
            rug: 'rgba(12,6,28,.82)', decor: ['🎧', '🥤', '🕹️', '🍕'] },
 };
@@ -1372,8 +1403,8 @@ function drawWallDecor(g, T, x0, x1, y0, now) {
   } else if (T.windows === 'neon') {
     const mid = (x0 + x1) / 2, flick = Math.sin(now / 90) > -.95 ? 1 : .35;
     g.save(); g.font = `900 40px ${SANS}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.shadowColor = '#ff2bd6'; g.shadowBlur = 24; g.fillStyle = `rgba(255,120,235,${flick})`; g.fillText('CIBER', mid - 70, y0 + 60);
-    g.shadowColor = '#00e5ff'; g.fillStyle = 'rgba(140,245,255,.95)'; g.fillText('CAFÉ', mid + 85, y0 + 60); g.restore();
+    g.shadowColor = '#ff2bd6'; g.shadowBlur = 24; g.fillStyle = `rgba(255,120,235,${flick})`; g.fillText(_t('CIBER'), mid - 70, y0 + 60);
+    g.shadowColor = '#00e5ff'; g.fillStyle = 'rgba(140,245,255,.95)'; g.fillText(_t('CAFÉ'), mid + 85, y0 + 60); g.restore();
     for (let x = x0 + 40, i = 0; x + 70 < x1; x += 120, i++) {
       if (Math.abs(x + 35 - mid) < 200) continue;
       roundRect(g, x, y0 + 34, 70, 44, 4); g.fillStyle = '#05030c'; g.fill(); g.strokeStyle = i % 2 ? '#00e5ff' : '#ff2bd6'; g.lineWidth = 2; g.stroke();
@@ -1429,7 +1460,7 @@ function drawOdooTurn(g, now) {
   g.save(); g.font = `12px ${SANS}`; g.textBaseline = 'middle';
   const label = fit(`${cats}  ${names.join(', ')}`, 300) + (probs ? `   ⚠ ${probs}` : '');
   const lw = g.measureText(label).width + 24;
-  const btns = [['update', '🔄 Actualizar', names.filter((_, i) => mods[i].update)], ['test', '🧪 Tests', names]].filter(b => b[2].length);
+  const btns = [['update', _t('🔄 Actualizar'), names.filter((_, i) => mods[i].update)], ['test', '🧪 Tests', names]].filter(b => b[2].length);
   const bws = btns.map(b => g.measureText(b[1]).width + 22), total = lw + bws.reduce((s, w) => s + w + 6, 0);
   let x = root.x - total / 2;
   const pulse = .5 + .5 * Math.sin(now / 500);
@@ -1457,24 +1488,24 @@ function drawTooltip(g) {
   const n = hover, lines = [];
   if (n.kind === 'sign') return;
   if (n.kind === 'action') {
-    lines.push([n.label + ' en tu base de pruebas', '#c39bff', 600]);
+    lines.push([n.label + _t(' en tu base de pruebas'), '#c39bff', 600]);
     lines.push([n.modules.join(', '), COL.text, 400]);
-    lines.push([n.action === 'test' ? 'Ejecuta odoo-bin -u … --test-enable' : 'Ejecuta odoo-bin -u … --stop-after-init', COL.muted, 400]);
+    lines.push([n.action === 'test' ? _t('Ejecuta odoo-bin -u … --test-enable') : _t('Ejecuta odoo-bin -u … --stop-after-init'), COL.muted, 400]);
   } else if (n.kind === 'odooTurn') {
-    lines.push(['Cambios de Odoo en este turno', '#c39bff', 600]);
-    for (const m of n.mods) lines.push([`${[...m.cats.values()].join('')} ${m.module}: ${m.files.size} archivo(s)${m.problems ? ` · ⚠ ${m.problems}` : ''}`, m.problems ? '#ffb86b' : COL.text, 400]);
-    lines.push(['clic en Claude para ver el detalle', COL.muted, 400]);
+    lines.push([_t('Cambios de Odoo en este turno'), '#c39bff', 600]);
+    for (const m of n.mods) lines.push([_t`${[...m.cats.values()].join('')} ${m.module}: ${m.files.size} archivo(s)${m.problems ? ` · ⚠ ${m.problems}` : ''}`, m.problems ? '#ffb86b' : COL.text, 400]);
+    lines.push([_t('clic en Claude para ver el detalle'), COL.muted, 400]);
   } else if (n.kind === 'tool') {
     lines.push([`${n.icon}  ${n.name}`, n.color, 600]);
     lines.push([n.summary || '', COL.text, 400]);
     const oi = odooInfo.get(n.id), probs = oi ? (odooFileProblems.get(oi.file) || []) : [];
     if (oi) lines.push([`${oi.icon} ${oi.module} · ${oi.label}`, '#c39bff', 400]);
     probs.slice(0, 3).forEach(p => lines.push([`⚠ ${p.line ? 'L' + p.line + ': ' : ''}${p.message}`, '#ffb86b', 400]));
-    lines.push([(n.status === 'run' ? 'en curso · ' : n.status === 'error' ? 'error · ' : '') + fmtDur((n.end || clock()) - n.start) + ' · clic para ver detalles', COL.muted, 400]);
+    lines.push([(n.status === 'run' ? _t('en curso · ') : n.status === 'error' ? 'error · ' : '') + fmtDur((n.end || clock()) - n.start) + _t(' · clic para ver detalles'), COL.muted, 400]);
   } else {
     lines.push([n.label, n.color, 600]);
     if (n.summary) lines.push([n.summary, COL.text, 400]);
-    lines.push([`${n.toolCount} herramientas · ${fmtDur((n.end || clock()) - n.start)} · clic para ver detalles`, COL.muted, 400]);
+    lines.push([_t`${n.toolCount} herramientas · ${fmtDur((n.end || clock()) - n.start)} · clic para ver detalles`, COL.muted, 400]);
   }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.font = `12px ${SANS}`;
@@ -1572,7 +1603,7 @@ cv.addEventListener('pointerup', e => {
   if (drag && !drag.moved) {
     const n = hit(e.clientX, e.clientY);
     if (n && n.kind === 'sign') {
-      if (n.quick) sendQuick(n.act === 'yes' ? 'Sí, adelante.' : 'No, déjalo así.');
+      if (n.quick) sendQuick(n.act === 'yes' ? _t('Sí, adelante.') : _t('No, déjalo así.'));
       else if (n.act === 'open') openApproval();
       else respondApproval(n.req, n.act === 'yes' ? 'yes' : 'no');
     }
@@ -1585,7 +1616,7 @@ cv.addEventListener('pointerup', e => {
 });
 cv.addEventListener('dblclick', e => {
   const n = hit(e.clientX, e.clientY);
-  if (n && n.kind === 'agent') { follow = false; camTarget = { node: n, s: 1.5 }; toast('🔍', `Siguiendo a ${n.label}. "Centrar" vuelve a la vista general.`); }
+  if (n && n.kind === 'agent') { follow = false; camTarget = { node: n, s: 1.5 }; toast('🔍', _t`Siguiendo a ${n.label}. "Centrar" vuelve a la vista general.`); }
 });
 cv.addEventListener('pointerleave', () => { hover = null; mouse = null; });
 cv.addEventListener('wheel', e => {
@@ -1604,27 +1635,27 @@ function openPanel(n) {
   openNode = n;
   const b = $('#pbody'); b.replaceChildren();
   const secs = (((n.end || clock()) - n.start) / 1000).toFixed(1);
-  const st = { run: 'en curso', done: 'terminado', error: 'error' }[n.status];
+  const st = { run: _t('en curso'), done: _t('terminado'), error: 'error' }[n.status];
   b.append(el('h2', null, n.kind === 'tool' ? n.name : n.label));
-  b.append(el('div', 'sub', `${st} · ${secs}s` + (n.kind === 'agent' ? ` · ${fmtK(n.ctx)} tokens de contexto · ${n.toolCount} herramientas` : '')
+  b.append(el('div', 'sub', `${st} · ${secs}s` + (n.kind === 'agent' ? _t` · ${fmtK(n.ctx)} tokens de contexto · ${n.toolCount} herramientas` : '')
     + (n.model ? ` · ${n.model}` : '')));
   if (n.kind === 'agent') {
-    if (n.prompt) { b.append(el('h3', null, n.id === 'root' ? 'Prompt' : 'Encargo')); b.append(el('div', 'txt', n.prompt)); }
-    if (n.result) { b.append(el('h3', null, 'Respuesta final')); b.append(el('div', 'txt', n.result)); }
-    else if (n.texts.length) { b.append(el('h3', null, 'Mensajes')); n.texts.forEach(t => b.append(el('div', 'txt', t))); }
+    if (n.prompt) { b.append(el('h3', null, n.id === 'root' ? 'Prompt' : _t('Encargo'))); b.append(el('div', 'txt', n.prompt)); }
+    if (n.result) { b.append(el('h3', null, _t('Respuesta final'))); b.append(el('div', 'txt', n.result)); }
+    else if (n.texts.length) { b.append(el('h3', null, _t('Mensajes'))); n.texts.forEach(t => b.append(el('div', 'txt', t))); }
     if (n.id === 'root' && VS) odooTurnPanel(b);
     if (n.tester && VS && n.run) {
       const acts = el('div', 'actions');
-      acts.append(button(`🔁 Repetir (${n.run.action === 'test' ? 'tests' : n.run.action === 'install' ? 'instalar' : 'actualizar'})`, () => VS.postMessage({ cmd: 'odooRun', action: n.run.action, modules: n.run.modules })));
-      acts.append(button('📜 Ver log completo', () => VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.showOutput' })));
+      acts.append(button(_t`🔁 Repetir (${n.run.action === 'test' ? 'tests' : n.run.action === 'install' ? _t('instalar') : _t('actualizar')})`, () => VS.postMessage({ cmd: 'odooRun', action: n.run.action, modules: n.run.modules })));
+      acts.append(button(_t('📜 Ver log completo'), () => VS.postMessage({ cmd: 'odooCommand', command: 'odooKit.showOutput' })));
       b.append(acts);
     }
   } else if (n.odooErr) {
     const e = n.odooErr;
     if (e.frame) { const f = el('div', 'file mono', `${e.frame.file}:${e.frame.line}`); b.append(f); }
     const acts = el('div', 'actions');
-    acts.append(button('💬 Enviar a Claude', () => VS.postMessage({ cmd: 'odooSend', what: 'el error', text: errorPrompt(e) })));
-    if (e.frame) acts.append(button('↗ Abrir en el editor', () => VS.postMessage({ cmd: 'openFile', path: e.frame.file, line: e.frame.line })));
+    acts.append(button(_t('💬 Enviar a Claude'), () => VS.postMessage({ cmd: 'odooSend', what: _t('el error'), text: errorPrompt(e) })));
+    if (e.frame) acts.append(button(_t('↗ Abrir en el editor'), () => VS.postMessage({ cmd: 'openFile', path: e.frame.file, line: e.frame.line })));
     b.append(acts);
     b.append(el('h3', null, 'Traceback')); b.append(el('pre', 'mono', e.text));
   } else {
@@ -1632,49 +1663,49 @@ function openPanel(n) {
     if (file) {
       b.append(el('div', 'file mono', file));
       if (VS) {
-        const btn = el('button', 'btn open-file', '↗ Abrir en el editor');
+        const btn = el('button', 'btn open-file', _t('↗ Abrir en el editor'));
         btn.onclick = () => VS.postMessage({ cmd: 'openFile', path: file, line: inp.offset || 0 });
         b.append(btn);
       }
     }
     if (inp.old_string != null || inp.new_string != null) {
-      b.append(el('h3', null, 'Cambio'));
+      b.append(el('h3', null, _t('Cambio')));
       const pre = el('pre', 'mono diff');
       for (const l of String(inp.old_string || '').split('\n')) pre.append(el('span', 'del', '- ' + l + '\n'));
       for (const l of String(inp.new_string || '').split('\n')) pre.append(el('span', 'add', '+ ' + l + '\n'));
       b.append(pre);
     } else if (inp.command) {
-      b.append(el('h3', null, 'Comando')); b.append(el('pre', 'mono', '$ ' + inp.command));
+      b.append(el('h3', null, _t('Comando'))); b.append(el('pre', 'mono', '$ ' + inp.command));
     } else if (inp.content != null) {
-      b.append(el('h3', null, 'Contenido')); b.append(el('pre', 'mono', String(inp.content).slice(0, 8000)));
+      b.append(el('h3', null, _t('Contenido'))); b.append(el('pre', 'mono', String(inp.content).slice(0, 8000)));
     } else {
-      b.append(el('h3', null, 'Entrada')); b.append(el('pre', 'mono', JSON.stringify(n.input, null, 2)));
+      b.append(el('h3', null, _t('Entrada'))); b.append(el('pre', 'mono', JSON.stringify(n.input, null, 2)));
     }
     const oi = odooInfo.get(n.id);
     if (oi) {
       const probs = odooFileProblems.get(oi.file) || [];
       b.append(el('h3', null, 'Odoo'));
-      b.append(el('div', 'sub', `${oi.icon} ${oi.module} · ${oi.label}` + (oi.update ? ' · requiere actualizar el módulo' : '')));
+      b.append(el('div', 'sub', `${oi.icon} ${oi.module} · ${oi.label}` + (oi.update ? _t(' · requiere actualizar el módulo') : '')));
       if (probs.length) {
-        const ul = el('ul', 'warn-list'); probs.forEach(p => ul.append(el('li', null, `${p.line ? 'línea ' + p.line + ': ' : ''}${p.message}`))); b.append(ul);
+        const ul = el('ul', 'warn-list'); probs.forEach(p => ul.append(el('li', null, `${p.line ? _t('línea ') + p.line + ': ' : ''}${p.message}`))); b.append(ul);
         const acts = el('div', 'actions');
-        acts.append(button('💬 Pedir a Claude que lo arregle', () => VS.postMessage({ cmd: 'odooSend', what: 'los avisos', text:
-          `El revisor de Odoo encontró esto en ${oi.file}:\n${probs.map(p => `- ${p.line ? 'línea ' + p.line + ': ' : ''}${p.message}`).join('\n')}\n\nCorrígelo.` })));
+        acts.append(button(_t('💬 Pedir a Claude que lo arregle'), () => VS.postMessage({ cmd: 'odooSend', what: _t('los avisos'), text:
+          _t`El revisor de Odoo encontró esto en ${oi.file}:\n${probs.map(p => `- ${p.line ? _t('línea ') + p.line + ': ' : ''}${p.message}`).join('\n')}\n\nCorrígelo.` })));
         b.append(acts);
-      } else if (oi.file && /\.(py|xml|csv)$/.test(oi.file)) b.append(el('div', 'sub', '✓ el revisor de Odoo no encontró problemas'));
+      } else if (oi.file && /\.(py|xml|csv)$/.test(oi.file)) b.append(el('div', 'sub', _t('✓ el revisor de Odoo no encontró problemas')));
     }
-    if (n.result != null) { b.append(el('h3', null, n.status === 'error' ? 'Error' : 'Resultado')); b.append(el('pre', 'mono', n.result.slice(0, 8000))); }
+    if (n.result != null) { b.append(el('h3', null, n.status === 'error' ? 'Error' : _t('Resultado'))); b.append(el('pre', 'mono', n.result.slice(0, 8000))); }
   }
   $('#panel').classList.add('open');
 }
 function button(text, fn) { const x = el('button', 'btn', text); x.onclick = fn; return x; }
 function errorPrompt(e) {
-  return `Odoo falló al ejecutar ${odooRunner && odooRunner.run ? odooRunner.run.action + ' de ' + odooRunner.run.modules.join(', ') : 'el módulo'} en la base de pruebas.` +
-    (e.frame ? `\nArchivo: ${e.frame.file}:${e.frame.line}` : '') + '\n\n```\n' + e.text.slice(-6000) + '\n```\n\nEncuentra la causa y corrígela; luego dime cómo volver a probarlo.';
+  return _t`Odoo falló al ejecutar ${odooRunner && odooRunner.run ? odooRunner.run.action + _t(' de ') + odooRunner.run.modules.join(', ') : _t('el módulo')} en la base de pruebas.` +
+    (e.frame ? _t`\nArchivo: ${e.frame.file}:${e.frame.line}` : '') + '\n\n```\n' + e.text.slice(-6000) + _t('\n```\n\nEncuentra la causa y corrígela; luego dime cómo volver a probarlo.');
 }
 function odooTurnPanel(b) {
   const mods = odooTurn(); if (!mods) return;
-  b.append(el('h3', null, 'Cambios de Odoo en este turno'));
+  b.append(el('h3', null, _t('Cambios de Odoo en este turno')));
   for (const m of mods) {
     const box = el('div', 'odoo-mod');
     box.innerHTML = `<b></b> · ${[...m.cats.entries()].map(([c, i]) => i + ' ' + c).join(' · ')}`;
@@ -1684,9 +1715,9 @@ function odooTurnPanel(b) {
     b.append(box);
   }
   const acts = el('div', 'actions'), names = mods.map(m => m.module);
-  acts.append(button('🔄 Actualizar módulos', () => VS.postMessage({ cmd: 'odooRun', action: 'update', modules: names })));
-  acts.append(button('🧪 Ejecutar tests', () => VS.postMessage({ cmd: 'odooRun', action: 'test', modules: names })));
-  acts.append(button('🗺️ Ver en el mapa', () => VS.postMessage({ cmd: 'odooMap' })));
+  acts.append(button(_t('🔄 Actualizar módulos'), () => VS.postMessage({ cmd: 'odooRun', action: 'update', modules: names })));
+  acts.append(button(_t('🧪 Ejecutar tests'), () => VS.postMessage({ cmd: 'odooRun', action: 'test', modules: names })));
+  acts.append(button(_t('🗺️ Ver en el mapa'), () => VS.postMessage({ cmd: 'odooMap' })));
   b.append(acts);
 }
 function closePanel() { openNode = null; $('#panel').classList.remove('open'); }
@@ -1700,22 +1731,30 @@ $('#close').onclick = closePanel;
 let T = {}, treeTurn = null;
 function treeClear() {
   T = {}; treeTurn = null;
-  $('#tree').replaceChildren(el('div', 'empty', 'Aquí aparecerá cada turno del chat: lo que pediste, qué herramientas y subagentes usó Claude y cuánto tardó.'));
+  $('#tree').replaceChildren(el('div', 'empty', _t('Aquí aparecerá cada turno del chat: lo que pediste, qué herramientas y subagentes usó Claude y cuánto tardó.')));
 }
 function treeNewTurn(prompt, ts) {
   const box = $('#tree'), empty = box.querySelector('.empty'); if (empty) empty.remove();
   if (treeTurn) treeTurn._children.classList.add('collapsed');
   const n = box.querySelectorAll('.tnode.turn').length + 1;
-  const sec = tnode('agent turn', '#' + n, cleanPrompt(prompt) || '(sin mensaje)', ts);
+  const sec = tnode('agent turn', '#' + n, cleanPrompt(prompt) || _t('(sin mensaje)'), ts);
   sec.querySelector('.trow').prepend(el('span', 'ttime', ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''));
-  sec._tools = 0; sec._agents = 0;
+  sec._tools = 0; sec._agents = 0; sec._edits = 0;
+  // ver / deshacer los cambios de archivos del turno (aparecen cuando Claude edita algo)
+  const acts = el('span', 'tacts'); acts.hidden = true;
+  const title = cleanPrompt(prompt) || '';
+  const bShow = el('button', 'tbtn', _t('🔍 Cambios')); bShow.dataset.tip = _t('Ver las diferencias de todos los archivos que cambió Claude en este turno');
+  const bUndo = el('button', 'tbtn', _t('↩ Deshacer')); bUndo.dataset.tip = _t('Devolver esos archivos a como estaban antes del turno (pide confirmación)');
+  bShow.onclick = e => { e.stopPropagation(); if (VS) VS.postMessage({ cmd: 'turnShow', ts, title }); };
+  bUndo.onclick = e => { e.stopPropagation(); if (VS) VS.postMessage({ cmd: 'turnUndo', ts, title }); };
+  acts.append(bShow, bUndo); sec.querySelector('.trow').append(acts); sec._acts = acts;
   box.append(sec); treeTurn = sec; T = { root: sec };
   if (document.body.classList.contains('tree')) sec.scrollIntoView({ block: 'nearest' });
 }
 function treeMeta(ts) {
   const s = treeTurn; if (!s) return;
   const dur = ts && s._start ? fmtDur(ts - s._start) : '';
-  s._time.textContent = [s._tools ? `${s._tools} herr.` : '', s._agents ? `${s._agents} agentes` : '', dur].filter(Boolean).join(' · ');
+  s._time.textContent = [s._tools ? _t`${s._tools} herr.` : '', s._agents ? _t`${s._agents} agentes` : '', dur].filter(Boolean).join(' · ');
 }
 function tnode(kind, label, summary, ts) {
   const n = el('div', 'tnode ' + kind), row = el('div', 'trow');
@@ -1746,8 +1785,9 @@ function treeHandle(ev) {
     if (b.type === 'text' && b.text.trim()) tbox(parent).append(el('div', 'txt', b.text));
     if (b.type === 'tool_use') {
       const isAgent = b.name === 'Agent' || b.name === 'Task';
-      const n = tnode(isAgent ? 'agent' : 'tool', isAgent ? (b.input.subagent_type || 'agente') : b.name, summarize(b.input), ts);
+      const n = tnode(isAgent ? 'agent' : 'tool', isAgent ? (b.input.subagent_type || _t('agente')) : b.name, summarize(b.input), ts);
       isAgent ? treeTurn._agents++ : treeTurn._tools++;
+      if (/^(Edit|MultiEdit|Write|NotebookEdit)$/.test(b.name) && ts) { treeTurn._edits++; treeTurn._acts.hidden = false; }
       if (!isAgent) n._detail.append(el('pre', 'mono', JSON.stringify(b.input, null, 2)));
       T[b.id] = n; tbox(parent).append(n);
     }
@@ -1765,13 +1805,13 @@ function renderStats() {
   if (!S) return;
   const secs = (((S.tEnd && !replayTimer ? S.tEnd : clock()) - S.t0) / 1000).toFixed(1);
   const parts = [
-    `<span><b>${S.agents}</b> subagentes</span>`,
-    `<span><b>${S.tools}</b> herramientas</span>`,
-    `<span><b>${fmtK(S.outTok)}</b> tokens generados</span>`,
+    _t`<span><b>${S.agents}</b> subagentes</span>`,
+    _t`<span><b>${S.tools}</b> herramientas</span>`,
+    _t`<span><b>${fmtK(S.outTok)}</b> tokens generados</span>`,
     `<span><b>${secs}s</b></span>`,
   ];
   if (S.cost != null) parts.push(`<span class="cost">$${S.cost.toFixed(4)}</span>`);
-  if (S.turns != null) parts.push(`<span>${S.turns} turnos</span>`);
+  if (S.turns != null) parts.push(_t`<span>${S.turns} turnos</span>`);
   $('#stats').innerHTML = parts.join('');
 }
 
@@ -1779,7 +1819,7 @@ function renderStats() {
 // Ejecutar en vivo, repetir, guardar y abrir
 // ======================================================================
 function setRunning(on) {
-  $('#run').textContent = on ? 'Detener' : 'Ejecutar';
+  $('#run').textContent = on ? _t('Detener') : _t('Ejecutar');
   $('#run').classList.toggle('stop', on);
   $('#replay').disabled = on || !rec;
   $('#save').disabled = on || !rec;
@@ -1848,12 +1888,12 @@ function showTurn(r) {
 function goLive() { if (rec) showTurn(rec); }
 function updateTurnNav() {
   const i = turns.indexOf(shownRec), n = turns.length;
-  $('#tlTurn').textContent = n ? `Turno ${i + 1} de ${n}` : '';
+  $('#tlTurn').textContent = n ? _t`Turno ${i + 1} de ${n}` : '';
   $('#tlTurn').title = shownRec ? cleanPrompt(shownRec.prompt) : '';
   $('#tlPrev').disabled = i <= 0; $('#tlNext').disabled = i < 0 || i >= n - 1;
   $('#tlPrev').style.display = $('#tlNext').style.display = n > 1 ? '' : 'none';
   const live = $('#tlLive'); live.classList.toggle('show', browsing);
-  live.textContent = pending.length ? `● En vivo (${pending.length})` : '● En vivo';
+  live.textContent = pending.length ? _t`● En vivo (${pending.length})` : _t('● En vivo');
 }
 $('#tlPrev').onclick = () => { const i = turns.indexOf(shownRec); if (i > 0) showTurn(turns[i - 1]); };
 $('#tlNext').onclick = () => { const i = turns.indexOf(shownRec); if (i >= 0 && i < turns.length - 1) showTurn(turns[i + 1]); };
@@ -1904,7 +1944,7 @@ const chatSeen = new Set();
 function mdLite(text) {
   const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return text.split(/```/).map((part, i) => {
-    if (i % 2) return '<div class="code"><button type="button" class="cbtn ccode" data-tip="Copiar este código">' + ICON_COPY + '</button><pre class="mono">' + esc(part.replace(/^[\w-]*\n/, '').replace(/\n$/, '')) + '</pre></div>';
+    if (i % 2) return _t('<div class="code"><button type="button" class="cbtn ccode" data-tip="Copiar este código">') + ICON_COPY + '</button><pre class="mono">' + esc(part.replace(/^[\w-]*\n/, '').replace(/\n$/, '')) + '</pre></div>';
     return esc(part).split(/\n{2,}/).map(par => {
       let h = par.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/^#{1,4} (.+)$/gm, '<b>$1</b>');
       if (/^\s*[-*] /m.test(h)) h = '<ul>' + h.split('\n').map(l => /^\s*[-*] /.test(l) ? '<li>' + l.replace(/^\s*[-*] /, '') + '</li>' : l).join('') + '</ul>';
@@ -1924,7 +1964,7 @@ $('#chatlog').addEventListener('click', e => {
   if (b.classList.contains('ccode')) copyText(b.parentElement.querySelector('pre').textContent, b);
   else { const m = b.closest('.msg'); if (m) copyText(m._raw || '', b); }
 });
-const ATT_MARK = '\n\nArchivos adjuntos (léelos antes de responder):';
+const ATT_MARK = _t('\n\nArchivos adjuntos (léelos antes de responder):');
 // files: adjuntos enviados desde el visor [{name, preview}]; images: nº de imágenes que trae el transcript
 function chatAdd(role, text, ts, files, images) {
   text = String(text || '').trim(); if (!text) return;
@@ -1939,10 +1979,10 @@ function chatAdd(role, text, ts, files, images) {
   const log = $('#chatlog'), empty = log.querySelector('.empty'); if (empty) empty.remove();
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   const m = el('div', 'msg ' + role);
-  m.append(el('div', 'who', role === 'user' ? '👤 Tú' : '🤖 Claude'));
+  m.append(el('div', 'who', role === 'user' ? _t('👤 Tú') : '🤖 Claude'));
   const body = el('div'); if (role === 'user') body.textContent = text; else body.innerHTML = mdLite(text);
   m.append(body); m._raw = text;
-  if (role === 'claude') { const c = el('button', 'cbtn mcopy'); c.type = 'button'; c.innerHTML = ICON_COPY; c.dataset.tip = 'Copiar toda la respuesta'; m.append(c); }
+  if (role === 'claude') { const c = el('button', 'cbtn mcopy'); c.type = 'button'; c.innerHTML = ICON_COPY; c.dataset.tip = _t('Copiar toda la respuesta'); m.append(c); }
   if ((files && files.length) || paths.length || images) {
     const box = el('div', 'atts');
     for (const f of files || []) {
@@ -1951,7 +1991,7 @@ function chatAdd(role, text, ts, files, images) {
     }
     if (!files || !files.length) {
       for (const p of paths) box.append(el('span', null, '📎 ' + p.split(/[\\/]/).pop()));
-      if (images) box.append(el('span', null, `🖼️ ${images} imagen${images > 1 ? 'es' : ''}`));
+      if (images) box.append(el('span', null, _t`🖼️ ${images} imagen${images > 1 ? 'es' : ''}`));
     }
     m.append(box);
   }
@@ -1961,12 +2001,12 @@ function chatAdd(role, text, ts, files, images) {
   const typing = log.querySelector('.typing');
   log.insertBefore(m, after || typing || null);
   if (atBottom || role === 'user') log.scrollTop = log.scrollHeight;
-  $('#chatInfo').textContent = `${log.querySelectorAll('.msg').length} mensajes`;
+  $('#chatInfo').textContent = _t`${log.querySelectorAll('.msg').length} mensajes`;
 }
 function chatReset() {
   chatSeen.clear();
-  $('#chatlog').replaceChildren(el('div', 'empty', 'Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo y pulsa enviar: la respuesta completa aparecerá aquí.'));
-  const t = el('div', 'typing'); t.innerHTML = '<i></i><i></i><i></i> Claude está escribiendo…'; $('#chatlog').append(t);
+  $('#chatlog').replaceChildren(el('div', 'empty', _t('Aquí verás todo lo que tú y Claude se dicen en este chat. Escríbele abajo y pulsa enviar: la respuesta completa aparecerá aquí.')));
+  const t = el('div', 'typing'); t.innerHTML = _t('<i></i><i></i><i></i> Claude está escribiendo…'); $('#chatlog').append(t);
   $('#chatInfo').textContent = '';
 }
 function chatFromEvent(ev) {
@@ -1985,8 +2025,8 @@ function ingest(ev) {
   if (VS) chatFromEvent(ev);
   const ts = ev._ts || Date.now();
   if (ev.type === 'viewer_prompt' || !S) {
-    resetState(ev.prompt || 'sesión', ts);
-    rec = { prompt: ev.prompt || 'sesión', events: [], t0: ts };
+    resetState(ev.prompt || _t('sesión'), ts);
+    rec = { prompt: ev.prompt || _t('sesión'), events: [], t0: ts };
     turns.push(rec); if (turns.length > 300) turns.shift();
     shownRec = rec; treeNewTurn(rec.prompt, ts); updateTurnNav();
   }
@@ -2007,17 +2047,17 @@ function onOdooCheck(m) {
   const before = (odooFileProblems.get(m.file) || []).length;
   odooFileProblems.set(m.file, m.problems || []);
   const t = S && S.nodes.get(m.id), a = t && S.nodes.get(t.parent);
-  if (a && before && !(m.problems || []).length) { a.alert = null; a.alarmT = 0; toast('✅', `${m.file.split('/').pop()} quedó sin avisos de Odoo`); }
+  if (a && before && !(m.problems || []).length) { a.alert = null; a.alarmT = 0; toast('✅', _t`${m.file.split('/').pop()} quedó sin avisos de Odoo`); }
   if (a && m.problems && m.problems.length && isLive()) {
     a.alarmT = performance.now();
-    a.alert = { t: performance.now(), text: `⚠ ${m.problems.length} aviso(s) de Odoo en ${m.file.split('/').pop()}: ${m.problems[0].message}` };
+    a.alert = { t: performance.now(), text: _t`⚠ ${m.problems.length} aviso(s) de Odoo en ${m.file.split('/').pop()}: ${m.problems[0].message}` };
   }
   if (openNode && (openNode === t || openNode.id === 'root')) openPanel(openNode);
 }
 
 // El robot "Odoo" representa las ejecuciones de odoo-bin (actualizar / instalar / tests)
 let odooRunner = null;
-const RUN_LABEL = { update: '🔄 actualizando', install: '📥 instalando', test: '🧪 tests de', serve: '🚀 arrancando' };
+const RUN_LABEL = { update: _t('🔄 actualizando'), install: _t('📥 instalando'), test: _t('🧪 tests de'), serve: _t('🚀 arrancando') };
 function onOdooRun(m) {
   if (!S) { resetState('', Date.now()); S.last = 0; rec = { prompt: '', events: [], t0: Date.now() }; turns.push(rec); shownRec = rec; }
   evNow = Date.now();
@@ -2031,10 +2071,10 @@ function onOdooRun(m) {
     }
     a.run = { action: m.action, modules: m.modules, id: m.id };
     a.summary = `${RUN_LABEL[m.action]} ${m.modules.join(', ')}`;
-    a.prompt = `${a.summary} en la base de pruebas "${m.db}"`;
+    a.prompt = _t`${a.summary} en la base de pruebas "${m.db}"`;
     a.errCount = 0;
     odooRunner = a;
-    const prog = addNode(m.id + '-p', 'tool', 'odoo-runner', { name: 'odoo-bin', input: {}, summary: 'cargando módulos…' });
+    const prog = addNode(m.id + '-p', 'tool', 'odoo-runner', { name: 'odoo-bin', input: {}, summary: _t('cargando módulos…') });
     prog.icon = '⚙️'; prog.color = '#c39bff';
     a.toolIds.push(prog.id); a.toolCount++;
     say(a, `${a.summary}…`);
@@ -2045,7 +2085,7 @@ function onOdooRun(m) {
   const prog = S.nodes.get(m.id + '-p');
   if (m.phase === 'progress' && prog) {
     const t = m.tests, line = (m.line || '').replace(/^.*?: /, '');
-    prog.summary = t ? `${t.total} tests · ${t.failed + t.errors} fallos` : (line || 'cargando módulos…');
+    prog.summary = t ? _t`${t.total} tests · ${t.failed + t.errors} fallos` : (line || _t('cargando módulos…'));
     ctx.font = `12px ${SANS}`; prog.text = fit(prog.summary, 220);
     a.statsText = t ? `${t.total} tests` : '';
   }
@@ -2065,15 +2105,15 @@ function onOdooRun(m) {
     a.end = Date.now();
     a.statsText = t ? `${t.total - t.failed - t.errors}/${t.total} tests` : '';
     agentDone(a, ok ? 'done' : 'error');
-    say(a, ok ? `✓ ${t ? t.total + ' tests OK' : 'listo'} (${fmtDur(m.secs * 1000)})` : m.status === 'stopped' ? 'detenido' : `✗ ${m.errors.length} error(es): clic en las fichas rojas`);
-    toast(ok ? '✅' : '❌', `Odoo: ${a.summary} → ${ok ? 'OK' : m.status === 'stopped' ? 'detenido' : m.errors.length + ' error(es)'}`);
+    say(a, ok ? `✓ ${t ? t.total + ' tests OK' : _t('listo')} (${fmtDur(m.secs * 1000)})` : m.status === 'stopped' ? _t('detenido') : _t`✗ ${m.errors.length} error(es): clic en las fichas rojas`);
+    toast(ok ? '✅' : '❌', `Odoo: ${a.summary} → ${ok ? 'OK' : m.status === 'stopped' ? _t('detenido') : m.errors.length + _t(' error(es)')}`);
     if (openNode === a) openPanel(a);
   }
 }
 
 if (VS) {
   document.body.classList.add('vs');
-  $('#hint').innerHTML = 'Escuchando tus sesiones de Claude Code…<br>Escribe algo en el chat de Claude: cada agente aparece como un robot y verás en vivo qué herramienta usa.';
+  $('#hint').innerHTML = _t('Escuchando tus sesiones de Claude Code…<br>Escribe algo en el chat de Claude: cada agente aparece como un robot y verás en vivo qué herramienta usa.');
   $('#session').onclick = () => openNode && openNode.kind === 'chats' ? closePanel() : openChats();
   window.addEventListener('message', e => {
     const m = e.data;
@@ -2096,7 +2136,7 @@ if (VS) {
     if (m.type === 'approvalDone') onApprovalDone(m.id);
     if (m.type === 'openDbs') openDbs();
     if (m.type === 'dbs') { dbsData = m; renderDbs(); }
-    if (m.type === 'batch') m.events.forEach(ingest);
+    if (m.type === 'batch') { m.events.forEach(ingest); if (!m.initial) m.events.forEach(soundFor); }
     if (m.type === 'history') { m.items.forEach(it => chatAdd(it.role, it.text, it.ts, null, it.images)); }
     if (m.type === 'odooMode') document.body.classList.toggle('odoo', !!m.on);
     if (m.type === 'odooServer') onServer(m);
@@ -2115,12 +2155,13 @@ if (VS) {
     }
     if (m.type === 'askState') {
       document.body.classList.remove('idle');
+      if (!m.running && !m.quiet && !m.stopped) sound(m.ok ? 'finish' : 'attention');
       setAsking(!!m.running);
       if (m.running) { const log = $('#chatlog'); log.scrollTop = log.scrollHeight; }
       if (!m.running) {
         approvals = []; if (openNode && openNode.kind === 'approval') closePanel();
-        if (!m.quiet) toast(m.ok ? '✅' : m.stopped ? '■' : '⚠️', m.ok ? `Claude respondió${m.cost != null ? ` (costo estimado $${m.cost.toFixed(2)})` : ''}` + (m.denied ? ` · ${m.denied} acción(es) rechazada(s)` : '')
-          : m.stopped ? 'Detenido.' : `Claude no pudo terminar: ${m.error || 'error desconocido'}`);
+        if (!m.quiet) toast(m.ok ? '✅' : m.stopped ? '■' : '⚠️', m.ok ? _t`Claude respondió${m.cost != null ? _t` (costo estimado $${m.cost.toFixed(2)})` : ''}` + (m.denied ? _t` · ${m.denied} acción(es) rechazada(s)` : '')
+          : m.stopped ? _t('Detenido.') : _t`Claude no pudo terminar: ${m.error || _t('error desconocido')}`);
       }
     }
     if (m.type === 'limits') showLimits(m.windows);
@@ -2167,7 +2208,7 @@ const AGENT_TOOLS = new Set(['Agent', 'Task']);
 function agentNames(evs) {
   const m = new Map();
   for (const { ev } of evs) if (ev.type === 'assistant' && ev.message && Array.isArray(ev.message.content))
-    for (const b of ev.message.content) if (b.type === 'tool_use' && AGENT_TOOLS.has(b.name)) m.set(b.id, (b.input && b.input.subagent_type) || 'subagente');
+    for (const b of ev.message.content) if (b.type === 'tool_use' && AGENT_TOOLS.has(b.name)) m.set(b.id, (b.input && b.input.subagent_type) || _t('subagente'));
   return m;
 }
 function collectFiles(evs) {
@@ -2181,7 +2222,7 @@ function collectFiles(evs) {
       if (!kind) continue;
       const r = files.get(f) || { path: f, read: 0, edit: 0, write: 0, agents: new Set(), last: 0 };
       r[kind]++; r.last = Math.max(r.last, ev._ts || 0);
-      r.agents.add(ev.parent_tool_use_id ? names.get(ev.parent_tool_use_id) || 'subagente' : 'Claude');
+      r.agents.add(ev.parent_tool_use_id ? names.get(ev.parent_tool_use_id) || _t('subagente') : 'Claude');
       files.set(f, r);
     }
   }
@@ -2194,17 +2235,17 @@ function renderFiles() {
   const live = new Set();
   if (S) for (const n of S.nodes.values()) if (n.kind === 'tool' && n.status === 'run' && n.input && (n.input.file_path || n.input.notebook_path)) live.add(n.input.file_path || n.input.notebook_path);
   const wrap = el('div', 'hwrap');
-  const head = el('h2', null, '📁 Archivos');
+  const head = el('h2', null, _t('📁 Archivos'));
   const seg = el('span', 'seg2');
-  for (const [k, label] of [['turn', 'Este turno'], ['chat', 'Todo el chat']]) {
+  for (const [k, label] of [['turn', _t('Este turno')], ['chat', _t('Todo el chat')]]) {
     const b = button(label, () => { filesScope = k; renderFiles(); }); if (filesScope === k) b.classList.add('on'); seg.append(b);
   }
   head.append(seg); wrap.append(head);
   const tot = k => files.filter(f => f[k]).length;
-  wrap.append(el('div', 'sub', files.length ? `${files.length} archivos · ${tot('read')} leídos · ${tot('edit')} editados · ${tot('write')} creados o reescritos. Clic en un archivo para abrirlo.` : 'Claude todavía no ha leído ni editado archivos ' + (filesScope === 'turn' ? 'en este turno.' : 'en este chat.')));
+  wrap.append(el('div', 'sub', files.length ? _t`${files.length} archivos · ${tot('read')} leídos · ${tot('edit')} editados · ${tot('write')} creados o reescritos. Clic en un archivo para abrirlo.` : _t('Claude todavía no ha leído ni editado archivos ') + (filesScope === 'turn' ? _t('en este turno.') : _t('en este chat.'))));
   if (files.length) {
     const lg = el('div', 'legend');
-    lg.innerHTML = '<span>👁 leído</span><span>✏️ editado</span><span>➕ creado / reescrito</span><span><i style="width:8px;height:8px;border-radius:50%;background:#5fb4ff;display:inline-block"></i> Claude</span><span><i style="width:8px;height:8px;border-radius:50%;background:#b18cff;display:inline-block"></i> subagente</span>';
+    lg.innerHTML = _t('<span>👁 leído</span><span>✏️ editado</span><span>➕ creado / reescrito</span><span><i style="width:8px;height:8px;border-radius:50%;background:#5fb4ff;display:inline-block"></i> Claude</span><span><i style="width:8px;height:8px;border-radius:50%;background:#b18cff;display:inline-block"></i> subagente</span>');
     wrap.append(lg);
     // árbol de carpetas, quitando el prefijo común
     const parts = files.map(f => f.path.split('/').filter(Boolean));
@@ -2257,7 +2298,7 @@ function turnUsage(r) {
     const key = m.id || ev.uuid || Math.random(); if (seen.has(key)) continue; seen.add(key);
     const u = m.usage, o = u.output_tokens || 0, c = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
     out += o; if (!ev.parent_tool_use_id) ctx = c; if (m.model) models.add(m.model);
-    const who = ev.parent_tool_use_id ? names.get(ev.parent_tool_use_id) || 'subagente' : 'Claude';
+    const who = ev.parent_tool_use_id ? names.get(ev.parent_tool_use_id) || _t('subagente') : 'Claude';
     const g = byAgent.get(who) || { out: 0, calls: 0, model: m.model }; g.out += o; g.calls++; g.model = m.model || g.model; byAgent.set(who, g);
   }
   return { out, ctx, byAgent, models, t0: r.t0, prompt: cleanPrompt(r.prompt) };
@@ -2275,13 +2316,13 @@ function barChart(title, rows, value, fmt, sub) {
   rows.forEach((r, i) => {
     const b = el('div', 'bar' + (turns[i] === shownRec ? ' cur' : ''));
     b.style.height = Math.max(2, value(r) / max * 100) + '%';
-    b.onmousemove = e => showTip(e, `<div class="m">Turno ${i + 1}${r.t0 ? ' · ' + new Date(r.t0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</div><b>${fmt(value(r))}</b><div class="m"></div>`, r.prompt);
+    b.onmousemove = e => showTip(e, _t`<div class="m">Turno ${i + 1}${r.t0 ? ' · ' + new Date(r.t0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</div><b>${fmt(value(r))}</b><div class="m"></div>`, r.prompt);
     b.onmouseleave = () => { $('#vtip').style.display = 'none'; };
     b.onclick = () => { showTurn(turns[i]); setView('scene'); };
     bars.append(b);
   });
   box.append(bars);
-  const ax = el('div', 'axis'); ax.append(el('span', null, 'turno 1'), el('span', null, `turno ${rows.length}`)); box.append(ax);
+  const ax = el('div', 'axis'); ax.append(el('span', null, _t('turno 1')), el('span', null, _t`turno ${rows.length}`)); box.append(ax);
   return box;
 }
 function showTip(e, html, prompt) {
@@ -2292,25 +2333,25 @@ function showTip(e, html, prompt) {
 }
 function renderUsage() {
   const box = $('#usage'), keepScroll = box.scrollTop, wrap = el('div', 'hwrap');
-  wrap.append(el('h2', null, '📊 Consumo'));
-  wrap.append(el('div', 'sub', 'Tokens de este chat, turno a turno. Los tokens de contexto son lo que Claude relee en cada respuesta (casi todo sale de la caché, que cuesta mucho menos).'));
+  wrap.append(el('h2', null, _t('📊 Consumo')));
+  wrap.append(el('div', 'sub', _t('Tokens de este chat, turno a turno. Los tokens de contexto son lo que Claude relee en cada respuesta (casi todo sale de la caché, que cuesta mucho menos).')));
   const rows = turns.map(turnUsage), totalOut = rows.reduce((a, r) => a + r.out, 0), last = rows[rows.length - 1];
   const tiles = el('div', 'tiles');
-  tiles.append(tile('Coste del chat', sessionCost && sessionCost.cost != null ? '$' + sessionCost.cost.toFixed(2) : '—', 'estimado por Claude Code'));
-  tiles.append(tile('Tokens generados', fmtK(totalOut), `en ${rows.length} turno${rows.length === 1 ? '' : 's'}`));
-  tiles.append(tile('Contexto ahora', last ? fmtK(last.ctx) : '—', 'tokens en la última respuesta'));
+  tiles.append(tile(_t('Coste del chat'), sessionCost && sessionCost.cost != null ? '$' + sessionCost.cost.toFixed(2) : '—', _t('estimado por Claude Code')));
+  tiles.append(tile(_t('Tokens generados'), fmtK(totalOut), _t`en ${rows.length} turno${rows.length === 1 ? '' : 's'}`));
+  tiles.append(tile(_t('Contexto ahora'), last ? fmtK(last.ctx) : '—', _t('tokens en la última respuesta')));
   const lim = lastLimits && Object.entries(lastLimits);
-  const names = { five_hour: '5 h', seven_day: 'semana', seven_day_opus: 'Opus' };
-  tiles.append(tile('Límites del plan', lim && lim.length ? lim.map(([k, v]) => `${names[k] || k} ${Math.round((v.utilization || 0) * 100)}%`).join(' · ') : '—', lim && lim.length ? 'uso de cada ventana' : 'aparecen al enviar un mensaje desde el visor'));
+  const names = { five_hour: '5 h', seven_day: _t('semana'), seven_day_opus: 'Opus' };
+  tiles.append(tile(_t('Límites del plan'), lim && lim.length ? lim.map(([k, v]) => `${names[k] || k} ${Math.round((v.utilization || 0) * 100)}%`).join(' · ') : '—', lim && lim.length ? _t('uso de cada ventana') : _t('aparecen al enviar un mensaje desde el visor')));
   wrap.append(tiles);
   if (rows.length) {
-    wrap.append(el('h3', null, 'Por turno'));
-    wrap.append(barChart('Tokens generados por turno', rows, r => r.out, fmtK, 'Lo que escribió Claude (respuestas, código, llamadas a herramientas). Clic en una barra para ver ese turno.'));
+    wrap.append(el('h3', null, _t('Por turno')));
+    wrap.append(barChart(_t('Tokens generados por turno'), rows, r => r.out, fmtK, _t('Lo que escribió Claude (respuestas, código, llamadas a herramientas). Clic en una barra para ver ese turno.')));
     const sp = el('div'); sp.style.height = '10px'; wrap.append(sp);
-    wrap.append(barChart('Contexto al final de cada turno', rows, r => r.ctx, fmtK, 'Crece a medida que avanza el chat; un chat nuevo empieza de cero.'));
+    wrap.append(barChart(_t('Contexto al final de cada turno'), rows, r => r.ctx, fmtK, _t('Crece a medida que avanza el chat; un chat nuevo empieza de cero.')));
     const cur = turnUsage(shownRec || rec || turns[turns.length - 1]);
-    wrap.append(el('h3', null, `Por agente · turno ${turns.indexOf(shownRec || rec) + 1}`));
-    const tb = el('table', 'ut'); tb.innerHTML = '<tr><th>Agente</th><th>Modelo</th><th style="text-align:right">Respuestas</th><th style="text-align:right">Tokens generados</th></tr>';
+    wrap.append(el('h3', null, _t`Por agente · turno ${turns.indexOf(shownRec || rec) + 1}`));
+    const tb = el('table', 'ut'); tb.innerHTML = _t('<tr><th>Agente</th><th>Modelo</th><th style="text-align:right">Respuestas</th><th style="text-align:right">Tokens generados</th></tr>');
     for (const [who, g] of [...cur.byAgent.entries()].sort((a, b) => b[1].out - a[1].out)) {
       const tr = el('tr'); [who, shortModel(g.model), String(g.calls), fmtK(g.out)].forEach((v, i) => { const td = el('td', i >= 2 ? 'n' : null, v); tr.append(td); }); tb.append(tr);
     }
@@ -2318,8 +2359,8 @@ function renderUsage() {
   }
   const mu = sessionCost && sessionCost.models && Object.entries(sessionCost.models);
   if (mu && mu.length) {
-    wrap.append(el('h3', null, 'Por modelo · todo el chat'));
-    const tb = el('table', 'ut'); tb.innerHTML = '<tr><th>Modelo</th><th style="text-align:right">Tokens generados</th><th style="text-align:right">Coste</th></tr>';
+    wrap.append(el('h3', null, _t('Por modelo · todo el chat')));
+    const tb = el('table', 'ut'); tb.innerHTML = _t('<tr><th>Modelo</th><th style="text-align:right">Tokens generados</th><th style="text-align:right">Coste</th></tr>');
     for (const [m, v] of mu.sort((a, b) => (b[1].costUSD || 0) - (a[1].costUSD || 0))) {
       const tr = el('tr'); [shortModel(m), fmtK(v.outputTokens || 0), v.costUSD != null ? '$' + (+v.costUSD).toFixed(2) : '—'].forEach((x, i) => tr.append(el('td', i ? 'n' : null, x))); tb.append(tr);
     }
@@ -2347,48 +2388,48 @@ function askClaude(mode) {
   if (mode === 'here' && sessOwner) return showBusyChoice(sessOwner, text, sent);  // el chat está abierto en Claude Code
   VS.postMessage({ cmd: 'askClaude', text, mode, attachments: sent });
   if (mode === 'here') {
-    toggleChat(true); chatAdd('user', text || 'Mira lo que te adjunto.', null, atts.slice());
-    if (asking && !document.body.classList.contains('idle')) toast('🕒', 'En cola: Claude lo leerá en cuanto termine lo que está haciendo.');
-    else toast('⚡', 'Enviado: Claude continúa este mismo chat; su respuesta completa aparece en 💬 Conversación.');
+    toggleChat(true); chatAdd('user', text || _t('Mira lo que te adjunto.'), null, atts.slice());
+    if (asking && !document.body.classList.contains('idle')) toast('🕒', _t('En cola: Claude lo leerá en cuanto termine lo que está haciendo.'));
+    else toast('⚡', _t('Enviado: Claude continúa este mismo chat; su respuesta completa aparece en 💬 Conversación.'));
     document.body.classList.remove('idle');
     atts = []; renderAtts();
     $('#prompt').value = ''; growPrompt();
     setAsking(true);
     return;
-  } else if (atts.length) toast('📎', 'Los adjuntos solo se envían con el botón de enviar.');
+  } else if (atts.length) toast('📎', _t('Los adjuntos solo se envían con el botón de enviar.'));
   $('#prompt').value = ''; growPrompt();
 }
 // ---------- El chat está abierto en Claude Code (panel de VS Code o terminal) ----------
 // Dos procesos sobre la misma sesión la mezclan y la respuesta no llega: o se escribe allí, o se sigue aquí en una copia.
 let sessOwner = null;
-const ownerWhere = o => o.where === 'vscode' ? 'el panel de Claude Code' : o.where === 'terminal' ? 'una terminal' : 'otra ventana de Claude Code';
+const ownerWhere = o => o.where === 'vscode' ? _t('el panel de Claude Code') : o.where === 'terminal' ? _t('una terminal') : _t('otra ventana de Claude Code');
 function setOwner(o) {
   sessOwner = o || null;
   const box = $('#owner');
   box.classList.toggle('show', !!o); box.classList.toggle('busy', !!(o && o.busy));
-  if (o) box.querySelector('span').textContent = `Este chat está abierto en ${ownerWhere(o)}${o.busy ? ' y Claude está trabajando' : ''}. Escríbele allí, o envía aquí para seguir en una copia.`;
+  if (o) box.querySelector('span').textContent = _t`Este chat está abierto en ${ownerWhere(o)}${o.busy ? _t(' y Claude está trabajando') : ''}. Escríbele allí, o envía aquí para seguir en una copia.`;
   $('#ownerGo').style.display = o && o.where === 'vscode' ? '' : 'none';
-  $('#prompt').placeholder = o ? 'Este chat está abierto en Claude Code: lo que envíes aquí sigue en una copia' : 'Pídele algo a Claude… (Enter envía · Shift+Enter, nueva línea)';
+  $('#prompt').placeholder = o ? _t('Este chat está abierto en Claude Code: lo que envíes aquí sigue en una copia') : _t('Pídele algo a Claude… (Enter envía · Shift+Enter, nueva línea)');
 }
 function showBusyChoice(o, text, sent) {
   openNode = { kind: 'busy' };
-  const b = $('#pbody'); b.replaceChildren(el('h2', null, '🔒 Este chat ya está abierto'));
+  const b = $('#pbody'); b.replaceChildren(el('h2', null, _t('🔒 Este chat ya está abierto')));
   const box = el('div', 'busybox');
-  box.append(el('p', null, `Lo tienes abierto en ${ownerWhere(o)}${o.busy ? ', y Claude está trabajando ahí ahora mismo' : ''}. Si el visor también le escribe, los dos se pisan y la respuesta no llega.`));
-  if (text) { box.append(el('h3', null, 'Tu mensaje')); box.append(el('div', 'txt quote', text)); }
+  box.append(el('p', null, _t`Lo tienes abierto en ${ownerWhere(o)}${o.busy ? _t(', y Claude está trabajando ahí ahora mismo') : ''}. Si el visor también le escribe, los dos se pisan y la respuesta no llega.`));
+  if (text) { box.append(el('h3', null, _t('Tu mensaje'))); box.append(el('div', 'txt quote', text)); }
   const acts = el('div', 'actions big');
   const done = () => { $('#prompt').value = ''; growPrompt(); atts = []; renderAtts(); closePanel(); };
-  if (o.where === 'vscode') acts.append(button('➜ Enviarlo en Claude Code', () => { VS.postMessage({ cmd: 'sendToClaudeCode', text }); done(); }));
-  const fork = button('⑂ Seguir aquí en una copia', () => {
+  if (o.where === 'vscode') acts.append(button(_t('➜ Enviarlo en Claude Code'), () => { VS.postMessage({ cmd: 'sendToClaudeCode', text }); done(); }));
+  const fork = button(_t('⑂ Seguir aquí en una copia'), () => {
     VS.postMessage({ cmd: 'askClaude', text, mode: 'here', attachments: sent, fork: true });
-    toggleChat(true); chatAdd('user', text || 'Mira lo que te adjunto.', null, atts.slice());
-    toast('⑂', 'Claude sigue en una copia de este chat con todo el contexto; el original queda intacto en Claude Code.');
+    toggleChat(true); chatAdd('user', text || _t('Mira lo que te adjunto.'), null, atts.slice());
+    toast('⑂', _t('Claude sigue en una copia de este chat con todo el contexto; el original queda intacto en Claude Code.'));
     done(); setAsking(true);
   });
   fork.classList.add('yes');
-  acts.append(fork, button('Cancelar', closePanel));
+  acts.append(fork, button(_t('Cancelar'), closePanel));
   box.append(acts);
-  box.append(el('div', 'sub', o.where === 'vscode' ? '“Enviarlo en Claude Code” copia el mensaje y te lleva a su cuadro de texto: pégalo y pulsa Enter.' : 'Cierra Claude en esa terminal si quieres seguir este mismo chat aquí.'));
+  box.append(el('div', 'sub', o.where === 'vscode' ? _t('“Enviarlo en Claude Code” copia el mensaje y te lleva a su cuadro de texto: pégalo y pulsa Enter.') : _t('Cierra Claude en esa terminal si quieres seguir este mismo chat aquí.')));
   b.append(box);
   $('#panel').classList.add('open');
 }
@@ -2418,12 +2459,12 @@ function refreshSendBtn() {
   const stop = asking && !hasDraft() && !document.body.classList.contains('idle');  // entre mensajes: botón de enviar
   b.classList.toggle('stop', stop);
   b.innerHTML = stop ? ICON_STOP : ICON_SEND;
-  b.title = stop ? 'Detener la respuesta de Claude' : asking ? 'Enviar: Claude lo leerá en cuanto termine lo que está haciendo' : 'Enviar a Claude (continúa esta sesión aquí mismo y verás a los robots trabajar en vivo)';
-  b.setAttribute('aria-label', stop ? 'Detener' : 'Enviar');
+  b.title = stop ? _t('Detener la respuesta de Claude') : asking ? _t('Enviar: Claude lo leerá en cuanto termine lo que está haciendo') : _t('Enviar a Claude (continúa esta sesión aquí mismo y verás a los robots trabajar en vivo)');
+  b.setAttribute('aria-label', stop ? _t('Detener') : _t('Enviar'));
 }
 $('#prompt').addEventListener('input', refreshSendBtn);
 let sessPinned = false, viewingFile = null;
-function setSessionLabel(title) { $('#session').textContent = '🗂️ ' + (title || 'Chats') + (sessPinned ? ' 📌' : '') + ' ▾'; $('#session').title = (title || '') + ' — tus chats: abrir, continuar o eliminar'; }
+function setSessionLabel(title) { $('#session').textContent = '🗂️ ' + (title || 'Chats') + (sessPinned ? ' 📌' : '') + ' ▾'; $('#session').title = (title || '') + _t(' — tus chats: abrir, continuar o eliminar'); }
 
 // ---------- Adjuntos: pegar, arrastrar y 📎 ----------
 const IMG_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -2434,7 +2475,7 @@ function renderAtts() {
     if (a.preview) { const img = el('img'); img.src = a.preview; t.append(img); }
     else t.append(el('span', 'ico', /\/$/.test(a.name) ? '📁' : '📄'));
     t.append(el('span', 'nm', a.name));
-    const x = el('button', 'x', '✕'); x.type = 'button'; x.title = 'Quitar'; x.onclick = () => { atts.splice(i, 1); renderAtts(); };
+    const x = el('button', 'x', '✕'); x.type = 'button'; x.title = _t('Quitar'); x.onclick = () => { atts.splice(i, 1); renderAtts(); };
     t.append(x); box.append(t);
   });
   box.style.display = atts.length ? 'flex' : 'none';
@@ -2442,9 +2483,9 @@ function renderAtts() {
 const readAsDataURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
 async function addFiles(files) {
   for (const f of files) {
-    if (f.size > 50 * 1024 * 1024) { toast('⚠️', `${f.name}: demasiado grande (máx. 50 MB)`); continue; }
+    if (f.size > 50 * 1024 * 1024) { toast('⚠️', _t`${f.name}: demasiado grande (máx. 50 MB)`); continue; }
     const url = await readAsDataURL(f), data = url.slice(url.indexOf(',') + 1);
-    const name = f.name || 'pegado.' + ((f.type.split('/')[1] || 'bin').replace('jpeg', 'jpg'));
+    const name = f.name || _t('pegado.') + ((f.type.split('/')[1] || 'bin').replace('jpeg', 'jpg'));
     if (IMG_TYPES.includes(f.type) && f.size <= 5 * 1024 * 1024) atts.push({ kind: 'image', name, mime: f.type, data, preview: url });
     else atts.push({ kind: 'blob', name, data, preview: f.type.startsWith('image/') ? url : null });
   }
@@ -2477,19 +2518,19 @@ if (VS) {
 // ---------- Panel 🗂️ Chats ----------
 let chatsData = null, chatsDir = null, chatsQuery = '';
 const chatsSel = new Set();
-const agoTxt = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'ahora' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : `hace ${Math.round(s / 86400)} d`; };
+const agoTxt = t => { const s = (Date.now() - t) / 1000; return s < 60 ? _t('ahora') : s < 3600 ? _t`hace ${Math.round(s / 60)} min` : s < 86400 ? _t`hace ${Math.round(s / 3600)} h` : _t`hace ${Math.round(s / 86400)} d`; };
 function requestChats() { VS.postMessage({ cmd: 'listChats', dir: chatsDir }); }
 function openChats() {
   openNode = { kind: 'chats' }; chatsSel.clear();
   const b = $('#pbody'); b.replaceChildren(el('h2', null, '🗂️ Chats'));
   const sel = el('select', 'wide'); sel.id = 'cProj';
   sel.onchange = () => { chatsDir = sel.value; chatsSel.clear(); requestChats(); };
-  const q = el('input', 'search'); q.placeholder = '🔎 Buscar en títulos y mensajes…'; q.value = chatsQuery;
+  const q = el('input', 'search'); q.placeholder = _t('🔎 Buscar en títulos y mensajes…'); q.value = chatsQuery;
   q.oninput = () => { chatsQuery = q.value; renderChatList(); };
   const acts = el('div', 'actions');
-  acts.append(button('💬 Nuevo chat', () => VS.postMessage({ cmd: 'newChat' })), button('🔄 Seguir el más reciente', () => VS.postMessage({ cmd: 'followLatest' })));
+  acts.append(button(_t('💬 Nuevo chat'), () => VS.postMessage({ cmd: 'newChat' })), button(_t('🔄 Seguir el más reciente'), () => VS.postMessage({ cmd: 'followLatest' })));
   const bulk = el('div', 'bulk'); bulk.id = 'cBulk';
-  const list = el('div'); list.id = 'cList'; list.append(el('div', 'sub', 'Cargando…'));
+  const list = el('div'); list.id = 'cList'; list.append(el('div', 'sub', _t('Cargando…')));
   b.append(sel, q, acts, bulk, list);
   $('#panel').classList.add('open');
   requestChats();
@@ -2507,41 +2548,42 @@ function renderChatList() {
   const rows = chatsData.sessions.filter(s => !q || ((s.title || '') + ' ' + (s.prompt || '') + ' ' + s.id).toLowerCase().includes(q));
   for (const f of [...chatsSel]) if (!chatsData.sessions.some(s => s.file === f)) chatsSel.delete(f);
   list.replaceChildren();
-  if (!rows.length) list.append(el('div', 'sub', q ? 'Ningún chat coincide con la búsqueda.' : 'Este proyecto no tiene chats.'));
+  if (!rows.length) list.append(el('div', 'sub', q ? _t('Ningún chat coincide con la búsqueda.') : _t('Este proyecto no tiene chats.')));
   for (const s of rows.slice(0, 200)) {
     const busy = s.file === chatsData.asking, r = el('div', 'crow' + (s.file === viewing ? ' viewing' : '') + (chatsSel.has(s.file) ? ' sel' : ''));
-    const cb = el('input'); cb.type = 'checkbox'; cb.checked = chatsSel.has(s.file); cb.disabled = busy; cb.title = 'Seleccionar';
+    const cb = el('input'); cb.type = 'checkbox'; cb.checked = chatsSel.has(s.file); cb.disabled = busy; cb.title = _t('Seleccionar');
     cb.onchange = () => { cb.checked ? chatsSel.add(s.file) : chatsSel.delete(s.file); r.classList.toggle('sel', cb.checked); renderBulk(); };
     const main = el('div', 'cmain'); main.title = (s.prompt || '') + '\n\n' + s.id;
     const t = el('div', 'ct', s.title || (s.prompt || s.id).slice(0, 80));
-    if (s.file === viewing) t.append(el('span', 'tag', '👁 en el visor'));
-    if (busy) t.append(el('span', 'tag', '⏳ respondiendo'));
+    if (s.file === viewing) t.append(el('span', 'tag', _t('👁 en el visor')));
+    if (busy) t.append(el('span', 'tag', _t('⏳ respondiendo')));
     main.append(t, el('div', 'cm', `${agoTxt(s.mtime)} · $${(s.cost || 0).toFixed(2)}${s.prompt && s.title ? ' · ' + s.prompt : ''}`));
     main.onclick = () => VS.postMessage({ cmd: 'openChat', file: s.file });
     const acts = el('div', 'cacts');
     const ib = (txt, title, fn, cls) => { const x = el('button', 'ib' + (cls ? ' ' + cls : ''), txt); x.dataset.tip = title; x.setAttribute('aria-label', title); x.onclick = fn; return x; };
-    acts.append(ib('👁', 'Ver en el visor', () => VS.postMessage({ cmd: 'openChat', file: s.file })),
-                ib('⌨️', 'Continuar en la terminal', () => VS.postMessage({ cmd: 'resumeChat', file: s.file, cwd: chatsData.cwd })));
-    if (!busy) acts.append(ib('🗑️', 'Eliminar (va a la papelera)', () => VS.postMessage({ cmd: 'deleteChats', files: [s.file] }), 'del'));
+    acts.append(ib('👁', _t('Ver en el visor'), () => VS.postMessage({ cmd: 'openChat', file: s.file })),
+                ib('⌨️', _t('Continuar en la terminal'), () => VS.postMessage({ cmd: 'resumeChat', file: s.file, cwd: chatsData.cwd })));
+    if (!busy) acts.append(ib('🗑️', _t('Eliminar (va a la papelera)'), () => VS.postMessage({ cmd: 'deleteChats', files: [s.file] }), 'del'));
     r.append(cb, main, acts); list.append(r);
   }
-  if (rows.length > 200) list.append(el('div', 'sub', `… y ${rows.length - 200} más: usa el buscador.`));
+  if (rows.length > 200) list.append(el('div', 'sub', _t`… y ${rows.length - 200} más: usa el buscador.`));
   renderBulk(rows);
 }
 function renderBulk(rows) {
   const bulk = $('#cBulk'); if (!bulk) return;
   bulk.replaceChildren(); bulk.classList.toggle('show', chatsSel.size > 0);
   if (!chatsSel.size) return;
-  bulk.append(el('span', null, `${chatsSel.size} seleccionado${chatsSel.size > 1 ? 's' : ''}`),
-    button('🗑️ Eliminar', () => VS.postMessage({ cmd: 'deleteChats', files: [...chatsSel] })),
-    button('Quitar selección', () => { chatsSel.clear(); renderChatList(); }));
+  bulk.append(el('span', null, _t`${chatsSel.size} seleccionado${chatsSel.size > 1 ? 's' : ''}`),
+    button(_t('🗑️ Eliminar'), () => VS.postMessage({ cmd: 'deleteChats', files: [...chatsSel] })),
+    button(_t('Quitar selección'), () => { chatsSel.clear(); renderChatList(); }));
 }
 
 // ---------- Pedidos de permiso (✋ Con aprobación / 📝 Manual) ----------
 function onApproval(req) {
   if (approvals.some(a => a.id === req.id)) return;
   approvals.push(req);
-  toast(req.tool === 'AskUserQuestion' ? '❓' : '✋', describeReq(req) + (S ? ' — responde en los carteles del robot' : ''));
+  sound('attention');
+  toast(req.tool === 'AskUserQuestion' ? '❓' : '✋', describeReq(req) + (S ? _t(' — responde en los carteles del robot') : ''));
   // sin escena (vista Árbol o sin sesión) el pedido se abre directamente en el panel
   if (!S || document.body.classList.contains('tree') || (openNode && openNode.kind === 'approval')) openApproval();
 }
@@ -2553,26 +2595,26 @@ function onApprovalDone(id) {
 function respondApproval(req, decision, answers) {
   if (!req) return;
   VS.postMessage({ cmd: 'approve', id: req.id, decision, answers });
-  toast(decision === 'no' ? '✗' : '✓', (decision === 'no' ? 'No: ' : 'Sí: ') + describeReq(req));
+  toast(decision === 'no' ? '✗' : '✓', (decision === 'no' ? 'No: ' : _t('Sí: ')) + describeReq(req));
   onApprovalDone(req.id);
 }
 function suggestionText(list) {
   return (list || []).map(s => s.type === 'addRules' || s.type === 'replaceRules' ? (s.rules || []).map(r => r.toolName + (r.ruleContent ? `(${r.ruleContent})` : '')).join(', ')
-    : s.type === 'setMode' ? `modo ${s.mode}` : s.type === 'addDirectories' ? `carpetas ${(s.directories || []).join(', ')}` : s.type).join(' · ');
+    : s.type === 'setMode' ? _t`modo ${s.mode}` : s.type === 'addDirectories' ? _t`carpetas ${(s.directories || []).join(', ')}` : s.type).join(' · ');
 }
 function openApproval() {
   const r = approvals[0]; if (!r) return;
   openNode = { kind: 'approval', id: r.id };
   const b = $('#pbody'), i = r.input || {}; b.replaceChildren();
-  b.append(el('h2', null, r.tool === 'AskUserQuestion' ? '❓ Claude te pregunta' : '✋ Claude pide permiso'));
-  b.append(el('div', 'sub', r.tool + (approvals.length > 1 ? ` · 1 de ${approvals.length} pendientes` : '')));
+  b.append(el('h2', null, r.tool === 'AskUserQuestion' ? _t('❓ Claude te pregunta') : _t('✋ Claude pide permiso')));
+  b.append(el('div', 'sub', r.tool + (approvals.length > 1 ? _t` · 1 de ${approvals.length} pendientes` : '')));
   if (r.tool === 'AskUserQuestion') { renderQuestions(b, r); $('#panel').classList.add('open'); return; }
   b.append(el('div', 'txt ask-q', describeReq(r)));
   if (r.reason) b.append(el('div', 'sub', typeof r.reason === 'string' ? r.reason : JSON.stringify(r.reason)));
   const file = i.file_path || i.notebook_path;
   if (file) {
     b.append(el('div', 'file mono', file));
-    const o = el('button', 'btn open-file', '↗ Abrir en el editor'); o.onclick = () => VS.postMessage({ cmd: 'openFile', path: file }); b.append(o);
+    const o = el('button', 'btn open-file', _t('↗ Abrir en el editor')); o.onclick = () => VS.postMessage({ cmd: 'openFile', path: file }); b.append(o);
   }
   const diff = (oldS, newS) => {
     const pre = el('pre', 'mono diff');
@@ -2581,26 +2623,26 @@ function openApproval() {
     return pre;
   };
   if (r.tool === 'ExitPlanMode') { b.append(el('h3', null, 'Plan')); const p = el('div', 'plan'); p.innerHTML = mdLite(String(i.plan || '')); b.append(p); }
-  else if (i.old_string != null || i.new_string != null) { b.append(el('h3', null, 'Cambio')); b.append(diff(i.old_string, i.new_string)); }
-  else if (Array.isArray(i.edits)) { b.append(el('h3', null, `Cambios (${i.edits.length})`)); i.edits.forEach(x => b.append(diff(x.old_string, x.new_string))); }
-  else if (i.command) { b.append(el('h3', null, 'Comando')); if (i.description) b.append(el('div', 'sub', i.description)); b.append(el('pre', 'mono', '$ ' + i.command)); }
-  else if (i.content != null) { b.append(el('h3', null, 'Contenido')); b.append(el('pre', 'mono', String(i.content).slice(0, 8000))); }
-  else { b.append(el('h3', null, 'Detalle')); b.append(el('pre', 'mono', JSON.stringify(i, null, 2).slice(0, 8000))); }
+  else if (i.old_string != null || i.new_string != null) { b.append(el('h3', null, _t('Cambio'))); b.append(diff(i.old_string, i.new_string)); }
+  else if (Array.isArray(i.edits)) { b.append(el('h3', null, _t`Cambios (${i.edits.length})`)); i.edits.forEach(x => b.append(diff(x.old_string, x.new_string))); }
+  else if (i.command) { b.append(el('h3', null, _t('Comando'))); if (i.description) b.append(el('div', 'sub', i.description)); b.append(el('pre', 'mono', '$ ' + i.command)); }
+  else if (i.content != null) { b.append(el('h3', null, _t('Contenido'))); b.append(el('pre', 'mono', String(i.content).slice(0, 8000))); }
+  else { b.append(el('h3', null, _t('Detalle'))); b.append(el('pre', 'mono', JSON.stringify(i, null, 2).slice(0, 8000))); }
   const acts = el('div', 'actions big');
-  const yes = button('✓ Sí', () => respondApproval(r, 'yes')); yes.classList.add('yes'); acts.append(yes);
+  const yes = button(_t('✓ Sí'), () => respondApproval(r, 'yes')); yes.classList.add('yes'); acts.append(yes);
   if (r.suggestions && r.suggestions.length) {
-    const al = button('✓ Sí, no volver a preguntar', () => respondApproval(r, 'always')); al.title = 'Permitir siempre: ' + suggestionText(r.suggestions); acts.append(al);
+    const al = button(_t('✓ Sí, no volver a preguntar'), () => respondApproval(r, 'always')); al.title = _t('Permitir siempre: ') + suggestionText(r.suggestions); acts.append(al);
   }
   const no = button('✗ No', () => respondApproval(r, 'no')); no.classList.add('no'); acts.append(no);
   b.append(acts);
-  if (r.suggestions && r.suggestions.length) b.append(el('div', 'sub', '"No volver a preguntar" permite: ' + suggestionText(r.suggestions)));
+  if (r.suggestions && r.suggestions.length) b.append(el('div', 'sub', _t('"No volver a preguntar" permite: ') + suggestionText(r.suggestions)));
   $('#panel').classList.add('open');
 }
 function renderQuestions(b, r) {
   const qs = (r.input && r.input.questions) || [], answers = {};
   const send = () => respondApproval(r, 'yes', answers);
   qs.forEach(q => {
-    b.append(el('h3', null, q.header || 'Pregunta')); b.append(el('div', 'txt ask-q', q.question));
+    b.append(el('h3', null, q.header || _t('Pregunta'))); b.append(el('div', 'txt ask-q', q.question));
     const box = el('div', 'opts');
     (q.options || []).forEach(o => {
       const btn = el('button', 'btn opt'); btn.append(el('b', null, o.label)); if (o.description) btn.append(el('small', null, o.description));
@@ -2610,14 +2652,14 @@ function renderQuestions(b, r) {
       };
       box.append(btn);
     });
-    const other = el('input', 'search'); other.placeholder = 'Otra respuesta…';
+    const other = el('input', 'search'); other.placeholder = _t('Otra respuesta…');
     other.oninput = () => { if (other.value.trim()) answers[q.question] = other.value.trim(); };
     other.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && other.value.trim()) { answers[q.question] = other.value.trim(); if (qs.every(x => answers[x.question])) send(); } };
     box.append(other); b.append(box);
   });
   const acts = el('div', 'actions');
-  acts.append(button('Enviar respuesta', () => qs.every(q => answers[q.question]) ? send() : toast('❓', 'Responde todas las preguntas.')),
-              button('✗ No responder', () => respondApproval(r, 'no')));
+  acts.append(button(_t('Enviar respuesta'), () => qs.every(q => answers[q.question]) ? send() : toast('❓', _t('Responde todas las preguntas.'))),
+              button(_t('✗ No responder'), () => respondApproval(r, 'no')));
   b.append(acts);
 }
 
@@ -2629,46 +2671,50 @@ const SRV_DOT = { running: '🟢', starting: '🟡', stopping: '🟡', error: '�
 function onServer(m) {
   srv = m;
   const b = $('#srvBtn');
-  b.textContent = (SRV_DOT[m.state] || '⚪') + ' Odoo' + (m.state === 'running' && m.errors && m.errors.length ? ' ⚠' : '');
-  b.dataset.tip = `Servidor de Odoo ${m.text}${m.db ? ' · ' + m.db : ''} · :${m.port}`;
+  b.textContent = (SRV_DOT[m.state] || '⚪') + ' Odoo' + (m.debug ? ' 🐞' : '') + (m.state === 'running' && m.errors && m.errors.length ? ' ⚠' : '');
+  b.dataset.tip = _t`Servidor de Odoo ${m.text}${m.debug ? _t(' en depuración') : ''}${m.db ? ' · ' + m.db : ''} · :${m.port}`;
   if (openNode && openNode.kind === 'server') openServer();
 }
 function openServer() {
   openNode = { kind: 'server' };
-  const b = $('#pbody'); b.replaceChildren(el('h2', null, '🖥️ Servidor de Odoo'));
+  const b = $('#pbody'); b.replaceChildren(el('h2', null, _t('🖥️ Servidor de Odoo')));
   const send = action => VS.postMessage({ cmd: 'odooServer', action });
-  if (!srv) { b.append(el('div', 'sub', 'Cargando…')); $('#panel').classList.add('open'); return; }
-  const since = srv.readyAt && srv.state === 'running' ? ` · desde las ${new Date(srv.readyAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
-  b.append(el('div', 'sub', `${SRV_DOT[srv.state] || '⚪'} ${srv.text} · puerto ${srv.port}${srv.db ? ' · base ' + srv.db : ''}${since}`));
+  if (!srv) { b.append(el('div', 'sub', _t('Cargando…'))); $('#panel').classList.add('open'); return; }
+  const since = srv.readyAt && srv.state === 'running' ? _t` · desde las ${new Date(srv.readyAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+  b.append(el('div', 'sub', _t`${SRV_DOT[srv.state] || '⚪'} ${srv.text} · puerto ${srv.port}${srv.db ? _t(' · base ') + srv.db : ''}${since}`));
   const acts = el('div', 'actions big'), on = srv.state === 'running' || srv.state === 'external' || srv.state === 'starting';
-  if (on) acts.append(button('🔄 Reiniciar', () => send('restart')), button('⬆️ Reiniciar actualizando módulos…', () => send('update')), button('⏹ Detener', () => send('stop')));
-  else acts.append(button('▶ Iniciar', () => send('start')), button('⬆️ Iniciar actualizando módulos…', () => send('update')));
+  if (on) acts.append(button(_t('🔄 Reiniciar'), () => send('restart')), button(_t('⬆️ Reiniciar actualizando módulos…'), () => send('update')), button(_t('⏹ Detener'), () => send('stop')));
+  else acts.append(button(_t('▶ Iniciar'), () => send('start')), button(_t('⬆️ Iniciar actualizando módulos…'), () => send('update')));
+  // 🐞 depurar: Odoo con debugpy + VS Code conectado (puntos de parada). Sigue así en los reinicios hasta Detener
+  const dbg = srv.debug ? button(_t('🐞 Quitar depuración'), () => send('nodebug')) : button(on ? _t('🐞 Reiniciar en depuración') : _t('🐞 Iniciar en depuración'), () => send('debug'));
+  dbg.title = _t('Pon puntos de parada en tu código: VS Code se para ahí y ves las variables. Se mantiene en los reinicios (también los de Claude) hasta que lo detengas.');
+  acts.append(dbg);
   b.append(acts);
-  if (srv.state === 'external') b.append(el('div', 'txt', 'Este Odoo está abierto en una terminal. Si lo reinicias desde aquí, te pediré permiso para detenerlo y gestionarlo desde VS Code: así Claude también podrá reiniciarlo y leer su log.'));
-  if (srv.state === 'error' && srv.lastExit) b.append(el('div', 'errbox', `Odoo se cerró con código ${srv.lastExit.code}. Mira el log para ver por qué.`));
+  if (srv.state === 'external') b.append(el('div', 'txt', _t('Este Odoo está abierto en una terminal. Si lo reinicias desde aquí, te pediré permiso para detenerlo y gestionarlo desde VS Code: así Claude también podrá reiniciarlo y leer su log.')));
+  if (srv.state === 'error' && srv.lastExit) b.append(el('div', 'errbox', _t`Odoo se cerró con código ${srv.lastExit.code}. Mira el log para ver por qué.`));
   if (srv.errors && srv.errors.length) {
-    b.append(el('h3', null, `Errores del último arranque (${srv.errors.length})`));
+    b.append(el('h3', null, _t`Errores del último arranque (${srv.errors.length})`));
     for (const e of srv.errors) {
       const box = el('div', 'errbox'); box.append(el('div', null, e.title));
       const row = el('div', 'actions');
       if (e.frame) row.append(button(`↗ ${e.frame.file.split('/').pop()}:${e.frame.line}`, () => VS.postMessage({ cmd: 'openFile', path: e.frame.file, line: e.frame.line })));
-      row.append(button('🤖 Enviar a Claude', () => VS.postMessage({ cmd: 'odooSend', what: 'el error', text: `Odoo dio este error al arrancar (base ${srv.db}): ${e.title}${e.frame ? `\nArchivo: ${e.frame.file}:${e.frame.line}` : ''}\n\nMira el log completo con odoo_log, corrige la causa y reinicia Odoo con la herramienta odoo_server para comprobarlo.` })));
+      row.append(button(_t('🤖 Enviar a Claude'), () => VS.postMessage({ cmd: 'odooSend', what: _t('el error'), text: _t`Odoo dio este error al arrancar (base ${srv.db}): ${e.title}${e.frame ? _t`\nArchivo: ${e.frame.file}:${e.frame.line}` : ''}\n\nMira el log completo con odoo_log, corrige la causa y reinicia Odoo con la herramienta odoo_server para comprobarlo.` })));
       box.append(row); b.append(box);
     }
   }
   const more = el('div', 'actions');
-  more.append(button('📜 Ver log', () => send('log')), button('🗄️ Cambiar base…', () => send('db')), button('⚙️ Cambiar odoo-bin / .conf…', () => send('profile')));
+  more.append(button(_t('📜 Ver log'), () => send('log')), button(_t('🗄️ Cambiar base…'), () => send('db')), button(_t('⚙️ Cambiar odoo-bin / .conf…'), () => send('profile')));
   b.append(more);
-  if (srv.conf) { b.append(el('h3', null, 'Cómo lo arranco')); b.append(el('pre', 'mono', `${srv.python} ${srv.bin} -c ${srv.conf}${srv.db ? ' -d ' + srv.db : ''}`)); }
+  if (srv.conf) { b.append(el('h3', null, _t('Cómo lo arranco'))); b.append(el('pre', 'mono', `${srv.python} ${srv.bin} -c ${srv.conf}${srv.db ? ' -d ' + srv.db : ''}`)); }
   b.append(el('h3', null, 'Claude'));
-  b.append(el('div', 'sub', 'Claude puede reiniciar Odoo (también con -u de los módulos que cambió) y leer este log con la herramienta odoo_server del plugin odoo-kit. Claude Code te pide permiso la primera vez.'));
+  b.append(el('div', 'sub', _t('Claude puede reiniciar Odoo (también con -u de los módulos que cambió) y leer este log con la herramienta odoo_server del plugin odoo-kit. Claude Code te pide permiso la primera vez.')));
   $('#panel').classList.add('open');
 }
 $('#srvBtn').onclick = () => openNode && openNode.kind === 'server' ? closePanel() : openServer();
 
 function openDbs() {
   openNode = { kind: 'dbs' };
-  if (!dbsData) $('#pbody').replaceChildren(el('h2', null, '🗄️ Bases de datos'), el('div', 'sub', 'Consultando el servidor de Odoo…'));
+  if (!dbsData) $('#pbody').replaceChildren(el('h2', null, _t('🗄️ Bases de datos')), el('div', 'sub', _t('Consultando el servidor de Odoo…')));
   else renderDbs();
   $('#panel').classList.add('open');
   VS.postMessage({ cmd: 'odooDbList' });
@@ -2677,60 +2723,110 @@ function dbAct(action, name) { VS.postMessage({ cmd: 'odooDbAction', action, nam
 function renderDbs() {
   if (!openNode || openNode.kind !== 'dbs' || !dbsData) return;
   const d = dbsData, b = $('#pbody'); b.replaceChildren();
-  b.append(el('h2', null, '🗄️ Bases de datos'));
+  b.append(el('h2', null, _t('🗄️ Bases de datos')));
   b.append(el('div', 'sub', (d.version ? `Odoo ${d.version} · ` : '') + d.url));
   const top = el('div', 'actions');
-  top.append(button('🔄 Actualizar', () => { b.querySelector('.sub').textContent = 'Consultando…'; VS.postMessage({ cmd: 'odooDbList' }); }));
-  if (d.ok) top.append(button('➕ Crear', () => dbAct('create')), button('♻️ Restaurar copia', () => dbAct('restore')));
+  top.append(button(_t('🔄 Actualizar'), () => { b.querySelector('.sub').textContent = _t('Consultando…'); VS.postMessage({ cmd: 'odooDbList' }); }));
+  if (d.ok) top.append(button(_t('➕ Crear'), () => dbAct('create')), button(_t('♻️ Restaurar copia'), () => dbAct('restore')));
   b.append(top);
   if (!d.ok) {
-    const e = el('div', 'errbox'); e.append(el('div', null, d.error || 'No pude hablar con Odoo.'));
-    e.append(el('div', 'sub', 'Arranca tu servidor de Odoo o cambia la URL con el ajuste odooKit.serverUrl.'));
+    const e = el('div', 'errbox'); e.append(el('div', null, d.error || _t('No pude hablar con Odoo.')));
+    e.append(el('div', 'sub', _t('Arranca tu servidor de Odoo o cambia la URL con el ajuste odooKit.serverUrl.')));
     b.append(e); return;
   }
-  b.append(el('div', 'sub', '🧪 de pruebas (tests y actualizaciones) · 🔌 conectada a Claude · ⚙️ db_name del .conf'));
-  if (!d.dbs.length) b.append(el('div', 'sub', 'El servidor no tiene bases todavía. Crea una con ➕ Crear.'));
+  b.append(el('div', 'sub', _t('🧪 de pruebas (tests y actualizaciones) · 🔌 conectada a Claude · ⚙️ db_name del .conf')));
+  if (!d.dbs.length) b.append(el('div', 'sub', _t('El servidor no tiene bases todavía. Crea una con ➕ Crear.')));
   for (const name of d.dbs) {
     const card = el('div', 'dbcard' + (name === d.test ? ' test' : '')), head = el('div', 'dn', name);
-    if (name === d.test) head.append(el('span', 'tag', '🧪 pruebas'));
+    if (name === d.test) head.append(el('span', 'tag', _t('🧪 pruebas')));
     if (name === d.connected) head.append(el('span', 'tag', '🔌 Claude'));
     if (name === d.confDb) head.append(el('span', 'tag', '⚙️ .conf'));
     const acts = el('div', 'dacts');
     const add = (t, title, a) => { const x = button(t, () => dbAct(a, name)); x.title = title; acts.append(x); };
-    const view = button('👁 Ver', () => dbAct('view', name)); view.title = 'Diagrama interactivo: modelos, tablas, campos y relaciones'; view.classList.add('primary'); acts.append(view);
-    if (name !== d.test) add('🧪 Usar para pruebas', 'Los tests y actualizaciones del visor usarán esta base', 'test');
-    add('🔌 Conectar Claude', 'Darle a Claude acceso de solo lectura a esta base', 'connect');
-    add('🌐 Abrir', 'Abrir en el navegador', 'browser');
-    add('⧉ Duplicar', 'Copia de la base (con opción de neutralizar)', 'duplicate');
-    add('✏️ Renombrar', 'Cambiar el nombre', 'rename');
-    add('💾 Copia', 'Copia de seguridad (.zip con filestore o .dump)', 'backup');
-    const del = button('🗑️', () => dbAct('drop', name)); del.title = 'Eliminar (hay que escribir el nombre)'; del.classList.add('no'); acts.append(del);
+    const view = button(_t('👁 Ver'), () => dbAct('view', name)); view.title = _t('Diagrama interactivo: modelos, tablas, campos y relaciones'); view.classList.add('primary'); acts.append(view);
+    if (name !== d.test) add(_t('🧪 Usar para pruebas'), _t('Los tests y actualizaciones del visor usarán esta base'), 'test');
+    add(_t('🔌 Conectar Claude'), _t('Darle a Claude acceso de solo lectura a esta base'), 'connect');
+    add(_t('🌐 Abrir'), _t('Abrir en el navegador'), 'browser');
+    add(_t('⧉ Duplicar'), _t('Copia de la base (con opción de neutralizar)'), 'duplicate');
+    add(_t('✏️ Renombrar'), _t('Cambiar el nombre'), 'rename');
+    add(_t('💾 Copia'), _t('Copia de seguridad (.zip con filestore o .dump)'), 'backup');
+    const del = button('🗑️', () => dbAct('drop', name)); del.title = _t('Eliminar (hay que escribir el nombre)'); del.classList.add('no'); acts.append(del);
     card.append(head, acts); b.append(card);
   }
-  const f = el('div', 'actions'); const fg = button('🔑 Olvidar la contraseña maestra', () => dbAct('forget')); f.append(fg); b.append(f);
+  const f = el('div', 'actions'); const fg = button(_t('🔑 Olvidar la contraseña maestra'), () => dbAct('forget')); f.append(fg); b.append(f);
 }
 
+// ---------- Sonidos ----------
+// 🔔 al empezar un turno, cuando Claude se para porque te necesita (permiso o pregunta) y al terminar.
+// Se generan con Web Audio (sin archivos). El botón 🔊/🔇 los silencia y se recuerda.
+let audio = null, muted = !!((VS && VS.getState && VS.getState()) || {}).muted, finishTimer = null, lastSound = {};
+const TUNES = {
+  start: [[523.25, 0, .11], [783.99, .1, .16]],                                   // do → sol, suave
+  attention: [[880, 0, .09], [880, .13, .09], [1318.5, .26, .2]],                // la la mi: llama la atención
+  finish: [[523.25, 0, .14], [659.25, .09, .14], [783.99, .18, .14], [1046.5, .27, .32]],  // arpegio do mayor
+};
+function sound(kind) {
+  if (muted || !TUNES[kind]) return;
+  const now = Date.now(); if (now - (lastSound[kind] || 0) < 1500) return;  // sin ráfagas
+  lastSound[kind] = now;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const t0 = audio.currentTime + .02, out = audio.createGain();
+    out.gain.value = kind === 'attention' ? .22 : .16; out.connect(audio.destination);
+    for (const [f, at, dur] of TUNES[kind]) {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = kind === 'attention' ? 'triangle' : 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0 + at); g.gain.linearRampToValueAtTime(1, t0 + at + .015); g.gain.exponentialRampToValueAtTime(.001, t0 + at + dur + .25);
+      o.connect(g); g.connect(out); o.start(t0 + at); o.stop(t0 + at + dur + .3);
+    }
+  } catch (_) { /* sin audio */ }
+}
+// eventos en vivo del chat (no al cargar el historial)
+function soundFor(ev) {
+  if (ev.type === 'viewer_prompt') { clearTimeout(finishTimer); sound('start'); return; }
+  if (ev.type === 'result') { clearTimeout(finishTimer); return; }  // lo avisa askState
+  if (ev.parent_tool_use_id) { clearTimeout(finishTimer); return; }  // un subagente sigue trabajando
+  const content = ev.message && Array.isArray(ev.message.content) ? ev.message.content : [];
+  if (ev.type === 'assistant' && content.some(b => b.type === 'tool_use' && b.name === 'AskUserQuestion')) { clearTimeout(finishTimer); sound('attention'); return; }
+  if (ev.type === 'assistant' && content.length && content.every(b => b.type !== 'tool_use') && content.some(b => b.type === 'text' && b.text.trim())) {
+    // respuesta final (sin herramientas): si en unos segundos no llega nada más, terminó
+    clearTimeout(finishTimer); finishTimer = setTimeout(() => sound('finish'), 3500); return;
+  }
+  if (ev.type === 'assistant' || ev.type === 'user') clearTimeout(finishTimer);
+}
+function setMuted(v) {
+  muted = v; $('#soundBtn').textContent = v ? '🔇' : '🔊';
+  $('#soundBtn').dataset.tip = v ? _t('Sonidos silenciados. Clic para activarlos') : _t('Sonidos: al empezar, cuando Claude te necesita y al terminar. Clic para silenciar');
+  if (VS) VS.setState(Object.assign(VS.getState() || {}, { muted: v }));
+}
+$('#soundBtn').onclick = () => { setMuted(!muted); if (!muted) { lastSound = {}; sound('finish'); } };
+setMuted(muted);
+// el navegador solo deja sonar el audio después de un clic en la página: se desbloquea con el primero
+document.addEventListener('pointerdown', () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (_) { /* nada */ } }, { once: true, capture: true });
+
 // ---------- Menú ⋯ ----------
+$('#langBtn').onclick = () => VS && VS.postMessage({ cmd: 'language' });
 $('#more').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('open'); };
 $('#menu').addEventListener('click', e => { if (e.target.closest('button')) $('#menu').classList.remove('open'); });
 document.addEventListener('click', e => { if (!e.target.closest('.menuwrap')) $('#menu').classList.remove('open'); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#menu').classList.remove('open'); });
 function showLimits(w) {
   lastLimits = w;
-  const names = { five_hour: '5 h', seven_day: 'semana', seven_day_opus: 'Opus' };
+  const names = { five_hour: '5 h', seven_day: _t('semana'), seven_day_opus: 'Opus' };
   $('#limits').innerHTML = '⏱ ' + Object.entries(w || {}).map(([k, v]) => { const p = Math.round((v.utilization || 0) * 100); return `${names[k] || k} <b class="${p > 80 ? 'hot' : ''}">${p}%</b>`; }).join(' · ');
 }
 if (VS) {
   $('#ownerGo').onclick = () => VS.postMessage({ cmd: 'sendToClaudeCode', text: '' });
   $('#askHere').onclick = () => {
     if (!asking || hasDraft()) return askClaude('here');
-    VS.postMessage({ cmd: 'stopAsk' }); $('#askHere').innerHTML = ICON_WAIT; $('#askHere').title = 'Deteniendo…'; $('#askHere').disabled = true;
+    VS.postMessage({ cmd: 'stopAsk' }); $('#askHere').innerHTML = ICON_WAIT; $('#askHere').title = _t('Deteniendo…'); $('#askHere').disabled = true;
   };
   $('#attach').onclick = () => VS.postMessage({ cmd: 'pickAttach' });
   $('#mode').onchange = () => {
     VS.postMessage({ cmd: 'setMode', mode: $('#mode').value });
-    toast({ manual: '📝', approve: '✋', auto: '🚀' }[$('#mode').value], { manual: 'Manual: Claude solo planifica; cuando apruebes el plan, sigue con aprobación.',
-      approve: 'Con aprobación: el robot te pregunta antes de cada edición o comando.', auto: 'Auto: Claude edita y ejecuta sin preguntar.' }[$('#mode').value]);
+    toast({ manual: '📝', approve: '✋', auto: '🚀' }[$('#mode').value], { manual: _t('Manual: Claude solo planifica; cuando apruebes el plan, sigue con aprobación.'),
+      approve: _t('Con aprobación: el robot te pregunta antes de cada edición o comando.'), auto: _t('Auto: Claude edita y ejecuta sin preguntar.') }[$('#mode').value]);
   };
   $('#dbBtn').onclick = () => openNode && openNode.kind === 'dbs' ? closePanel() : openDbs();
   $('#newChat').onclick = () => VS.postMessage({ cmd: 'newChat' });

@@ -1,4 +1,5 @@
 'use strict';
+const { t: _t } = require('./i18n');
 // Utilidades compartidas por las herramientas de Odoo de la extensión.
 const vscode = require('vscode');
 const fs = require('fs');
@@ -83,7 +84,7 @@ async function pickModules(title, many = true) {
   const items = mods.map(m => ({ label: m.name, description: m.enterprise ? 'enterprise' : vscode.workspace.asRelativePath(path.dirname(m.path)),
                                  picked: active && m.path === active, mod: m }));
   if (active) items.sort((a, b) => b.picked - a.picked);
-  const pick = await vscode.window.showQuickPick(items, { title, canPickMany: many, placeHolder: 'Elige el módulo' + (many ? ' (o varios)' : ''), matchOnDescription: true });
+  const pick = await vscode.window.showQuickPick(items, { title, canPickMany: many, placeHolder: _t('Elige el módulo') + (many ? _t(' (o varios)') : ''), matchOnDescription: true });
   if (!pick) return null;
   const list = Array.isArray(pick) ? pick : [pick];
   return list.length ? list.map(i => i.mod) : null;
@@ -129,12 +130,12 @@ function scriptPath(context, name) {
 }
 
 // "Enviar a Claude": deja el pedido en el portapapeles y abre el chat de Claude Code
-async function sendToClaude(text, what = 'el error') {
+async function sendToClaude(text, what = _t('el error')) {
   await vscode.env.clipboard.writeText(text);
   for (const cmd of ['claude-vscode.focus', 'claude-vscode.sidebar.open', 'claude-vscode.editor.openLast']) {
     try { await vscode.commands.executeCommand(cmd); break; } catch (_) { /* siguiente */ }
   }
-  vscode.window.showInformationMessage(`Copié ${what} como pedido para Claude: pégalo en el chat con ${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+V.`);
+  vscode.window.showInformationMessage(_t`Copié ${what} como pedido para Claude: pégalo en el chat con ${process.platform === 'darwin' ? 'Cmd' : 'Ctrl'}+V.`);
 }
 
 module.exports = { cfg, exists, workspaceRoot, moduleRoot, odooSource, odooPython, odooConfig, workspaceModules, pickModules,

@@ -179,4 +179,4 @@ function readConversation(file) {
   return out.slice(-300);
 }
 
-module.exports = { SessionWatcher, projectDirFor, listSessions, describeSession, projectsRoot, readConversation };
+module.exports = { SessionWatcher, projectDirFor, listSessions, describeSession, projectsRoot, readConversation, promptText };

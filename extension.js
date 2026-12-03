@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('./i18n');
+const { t: _t } = i18n;
 const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
@@ -12,6 +14,7 @@ let pinned = false;   // true si el usuario eligió una sesión a mano (no segui
 let followTimer = null;
 let pendingSession = null;  // sesión a mostrar cuando el visor termine de cargar
 let claude = null;          // panel "Claude": chats, agentes, consumo, hablar con Claude
+let turnsApi = null;        // ver / deshacer los cambios de un turno (claude-turns.js)
 
 function activate(context) {
   context.subscriptions.push(
@@ -21,14 +24,23 @@ function activate(context) {
     vscode.commands.registerCommand('claudeAgentViewer.claudePanel', () => vscode.commands.executeCommand('workbench.view.extension.agentViewerClaude')),
   );
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  item.text = '$(type-hierarchy) Agentes';
-  item.tooltip = 'Abrir Agent Viewer';
+  item.text = '$(type-hierarchy) ' + _t('Agentes');
+  item.tooltip = _t('Abrir Agent Viewer');
   item.command = 'claudeAgentViewer.open';
   item.show();
   context.subscriptions.push(item, { dispose: stopWatching });
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => {
     if (claude && (e.affectsConfiguration('agentViewer.mode') || e.affectsConfiguration('agentViewer.askPermissionMode'))) post({ type: 'mode', mode: claude.currentMode() });
+    // idioma: se vuelven a dibujar el visor, el mapa, las bases y los paneles con el idioma nuevo
+    if (e.affectsConfiguration('agentViewer.language')) {
+      i18n.resolve();
+      item.text = '$(type-hierarchy) ' + _t('Agentes'); item.tooltip = _t('Abrir Agent Viewer');
+      if (panel) { if (watcher) { pendingSession = watcher.file; } panel.webview.html = html(context, panel.webview); }
+      if (claude) claude.refresh();
+      odoo.languageChanged();
+    }
   }));
+  context.subscriptions.push(vscode.commands.registerCommand('agentViewer.language', pickLanguage));
   // Al recargar la ventana, VS Code nos devuelve la pestaña del visor para que la volvamos a dibujar
   context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('claudeAgentViewer', {
     async deserializeWebviewPanel(restored, state) {
@@ -38,6 +50,7 @@ function activate(context) {
     },
   }));
   odoo.activate(context, { post, showDatabases: () => showDatabases(context) }).catch(err => console.error('[claude-agent-viewer] odoo', err));
+  turnsApi = require('./claude-turns').activate(context);
   claude = require('./claude-hub').activate(context, {
     post, openSession: file => openSession(context, file),
     visible: () => !!(panel && panel.visible), reveal: () => open(context), onDeleted,
@@ -68,7 +81,7 @@ const projectDir = () => projectDirFor(workspaceFolder());   // null → todas l
 
 function open(context) {
   if (panel) { panel.reveal(vscode.ViewColumn.Beside); return; }
-  setupPanel(context, vscode.window.createWebviewPanel('claudeAgentViewer', 'Agentes', vscode.ViewColumn.Beside,
+  setupPanel(context, vscode.window.createWebviewPanel('claudeAgentViewer', _t('Agentes'), vscode.ViewColumn.Beside,
     { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] }));
 }
 
@@ -80,6 +93,18 @@ function setupPanel(context, p) {
   panel.webview.html = html(context, panel.webview);
   panel.onDidDispose(() => { panel = null; stopWatching(); }, null, context.subscriptions);
   panel.webview.onDidReceiveMessage(m => onMessage(context, m), null, context.subscriptions);
+}
+
+// 🌐 Idioma: Español / English (ajuste agentViewer.language)
+async function pickLanguage() {
+  const cur = vscode.workspace.getConfiguration('agentViewer').get('language') || 'auto';
+  const items = [
+    { label: _t('Español'), description: cur === 'es' ? '✓' : '', v: 'es' },
+    { label: 'English', description: cur === 'en' ? '✓' : '', v: 'en' },
+    { label: _t('Automático (idioma de VS Code)'), description: cur === 'auto' ? '✓' : '', v: 'auto' },
+  ];
+  const it = await vscode.window.showQuickPick(items, { title: '🌐 Idioma / Language' });
+  if (it) await vscode.workspace.getConfiguration('agentViewer').update('language', it.v, vscode.ConfigurationTarget.Global);
 }
 
 function openGuide(context) {
@@ -98,6 +123,7 @@ function html(context, webview) {
   const csp = `default-src 'none'; style-src 'unsafe-inline' ${webview.cspSource}; `
             + `script-src 'nonce-${nonce}'; img-src data: blob:;`;
   return fs.readFileSync(path.join(context.extensionPath, 'index.html'), 'utf8')
+    .replace('/*__I18N__*/', () => i18n.webPrelude())
     .replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${csp}">`)
     .replace('<script>', `<script nonce="${nonce}">`);
 }
@@ -107,10 +133,10 @@ async function onMessage(context, m) {
     const latest = listSessions(projectDir())[0];
     if (pendingSession) { watch(pendingSession); pendingSession = null; }
     else if (latest) watch(latest.file);
-    else if (!claude.hasClaudeExtension() && !odoo.claudeBinary()) post({ type: 'status', text: 'Para ver a tus agentes necesitas Claude Code. Instálalo, inicia sesión y escríbele: aquí aparecerá al momento.',
-      actions: [{ label: '⬇️ Instalar Claude Code', cmd: 'installClaude' }] });
-    else post({ type: 'status', text: 'Todavía no hay chats de Claude en este proyecto. Abre uno y escríbele: aquí aparecerá cada agente como un robot.',
-      actions: [{ label: '💬 Nuevo chat de Claude', cmd: 'newChat' }] });
+    else if (!claude.hasClaudeExtension() && !odoo.claudeBinary()) post({ type: 'status', text: _t('Para ver a tus agentes necesitas Claude Code. Instálalo, inicia sesión y escríbele: aquí aparecerá al momento.'),
+      actions: [{ label: _t('⬇️ Instalar Claude Code'), cmd: 'installClaude' }] });
+    else post({ type: 'status', text: _t('Todavía no hay chats de Claude en este proyecto. Abre uno y escríbele: aquí aparecerá cada agente como un robot.'),
+      actions: [{ label: _t('💬 Nuevo chat de Claude'), cmd: 'newChat' }] });
     startFollowing();
     odoo.viewerReady();
     post({ type: 'mode', mode: claude.currentMode() });
@@ -119,7 +145,13 @@ async function onMessage(context, m) {
     if (pendingDbs) { pendingDbs = false; post({ type: 'openDbs' }); }
   }
   if (m.cmd === 'stopAsk') claude.stopAsk();
-  if (m.cmd === 'copy' && typeof m.text === 'string') { await vscode.env.clipboard.writeText(m.text); vscode.window.setStatusBarMessage('$(check) Copiado al portapapeles', 2000); }
+  if (m.cmd === 'language') pickLanguage();
+  if ((m.cmd === 'turnShow' || m.cmd === 'turnUndo') && watcher && typeof m.ts === 'number') {
+    const title = String(m.title || '').slice(0, 200);
+    if (m.cmd === 'turnShow') turnsApi.show(watcher.file, m.ts, title);
+    else { let recent = false; try { recent = Date.now() - fs.statSync(watcher.file).mtimeMs < 8000; } catch (_) { /* nada */ } turnsApi.undo(watcher.file, m.ts, title, claude.isAsking() || recent); }
+  }
+  if (m.cmd === 'copy' && typeof m.text === 'string') { await vscode.env.clipboard.writeText(m.text); vscode.window.setStatusBarMessage(_t('$(check) Copiado al portapapeles'), 2000); }
   if (m.cmd === 'approve') claude.respond(m);
   if (m.cmd === 'setMode') claude.setMode(m.mode);
   if (m.cmd === 'listChats') post({ type: 'chats', ...claude.chatList(m.dir), viewing: watcher && watcher.file });
@@ -143,7 +175,7 @@ async function onMessage(context, m) {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(m.path));
       const line = Math.max(0, (m.line || 1) - 1), pos = new vscode.Position(line, 0);
       await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: true, selection: new vscode.Range(pos, pos) });
-    } catch (err) { vscode.window.showWarningMessage('No pude abrir ' + m.path + ': ' + err.message); }
+    } catch (err) { vscode.window.showWarningMessage(_t('No pude abrir ') + m.path + ': ' + err.message); }
   }
   if (m.cmd === 'save') {
     const uri = await vscode.window.showSaveDialog({
@@ -221,7 +253,7 @@ function startFollowing() {
 
 async function pickSession(context) {
   const sessions = listSessions(projectDir()).slice(0, 30);
-  const items = [{ label: '$(sync) Seguir siempre la sesión más reciente', file: null }].concat(sessions.map(s => {
+  const items = [{ label: _t('$(sync) Seguir siempre la sesión más reciente'), file: null }].concat(sessions.map(s => {
     const d = describeSession(s.file);
     return {
       label: d.title || (d.prompt || '').slice(0, 60) || path.basename(s.file),
@@ -230,7 +262,7 @@ async function pickSession(context) {
       file: s.file,
     };
   }));
-  const pick = await vscode.window.showQuickPick(items, { placeHolder: 'Sesión de Claude Code a visualizar', matchOnDetail: true });
+  const pick = await vscode.window.showQuickPick(items, { placeHolder: _t('Sesión de Claude Code a visualizar'), matchOnDetail: true });
   if (!pick) return;
   if (!panel) open(context);
   pinned = !!pick.file;

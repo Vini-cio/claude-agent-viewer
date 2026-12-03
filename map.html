@@ -84,6 +84,32 @@
 
 <script>
 'use strict';
+/*__I18N__*/
+// idioma: la extensión define window.__I18N (español = texto original; inglés = diccionario con el español como clave)
+const I18N = window.__I18N || { lang: 'es', en: {} };
+function _t(s, ...v) {
+  const EN = I18N.lang === 'en' ? I18N.en : null;
+  if (Array.isArray(s) && s.raw) {
+    const key = s.join('{}'), tr = EN && EN[key];
+    if (tr != null) { if (/\{\d+\}/.test(tr)) return tr.replace(/\{(\d+)\}/g, (m, i) => String(v[+i])); let k = 0; return tr.replace(/\{\}/g, () => String(v[k++])); }
+    let out = s[0]; v.forEach((x, i) => { out += String(x) + s[i + 1]; }); return out;
+  }
+  return EN && EN[s] != null ? EN[s] : s;
+}
+// el texto fijo del HTML (botones, títulos, ayudas) se traduce una vez al cargar
+function translateDom(root) {
+  if (I18N.lang !== 'en') return;
+  const EN = I18N.en, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const s = n.nodeValue, k = s.trim();
+    if (k && EN[k] != null) n.nodeValue = s.slice(0, s.indexOf(k)) + EN[k] + s.slice(s.indexOf(k) + k.length);
+  }
+  for (const e of root.querySelectorAll('[title],[data-tip],[placeholder],[alt],[aria-label]'))
+    for (const a of ['title', 'data-tip', 'placeholder', 'alt', 'aria-label']) { const v = e.getAttribute(a); if (v && EN[v.trim()] != null) e.setAttribute(a, EN[v.trim()]); }
+}
+document.documentElement.lang = I18N.lang;
+translateDom(document.body);
+
 const $ = s => document.querySelector(s);
 const VS = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 const post = m => VS && VS.postMessage(m);
@@ -132,7 +158,7 @@ function build() {
   for (const m of shown) for (const d of mods[m].depends) if (G.nodes[d]) G.edges.push([m, d]);
   // ancestros (de qué depende) y descendientes (quién lo usa)
   G.dependents = {}; for (const [a, b] of G.edges) (G.dependents[b] = G.dependents[b] || []).push(a);
-  $('#stats').textContent = `${Object.values(mods).filter(v => v.custom).length} módulos propios · ${shown.size} en el mapa · ${Object.keys(D.models).length} modelos analizados`;
+  $('#stats').textContent = _t`${Object.values(mods).filter(v => v.custom).length} módulos propios · ${shown.size} en el mapa · ${Object.keys(D.models).length} modelos analizados`;
   fit();
 }
 
@@ -201,19 +227,19 @@ function modelsOf(m) {
 }
 function showModule(m) {
   sel = m; const v = D.modules[m], b = $('#sbody'); b.replaceChildren();
-  b.append(el('h2', null, m), el('div', 'sub', `${v.custom ? 'tu módulo' : v.enterprise ? 'enterprise' : 'Odoo'} · ${v.version || 'sin versión'}${v.installable === false ? ' · no instalable' : ''}`));
+  b.append(el('h2', null, m), el('div', 'sub', `${v.custom ? _t('tu módulo') : v.enterprise ? 'enterprise' : 'Odoo'} · ${v.version || _t('sin versión')}${v.installable === false ? _t(' · no instalable') : ''}`));
   if (v.summary) b.append(el('div', null, v.summary));
-  const open = el('div', 'link ask', '↗ Abrir __manifest__.py'); open.onclick = () => post({ cmd: 'openFile', path: v.path + '/__manifest__.py' }); b.append(open);
+  const open = el('div', 'link ask', _t('↗ Abrir __manifest__.py')); open.onclick = () => post({ cmd: 'openFile', path: v.path + '/__manifest__.py' }); b.append(open);
   const list = (title, arr) => { if (!arr.length) return; b.append(el('h3', null, `${title} (${arr.length})`)); const c = el('div', 'chips'); arr.forEach(x => { const ch = el('span', 'chip', x); ch.onclick = () => D.modules[x] && showModule(x); c.append(ch); }); b.append(c); };
-  list('Depende de', v.depends);
-  list('Lo usan', Object.keys(D.modules).filter(x => D.modules[x].depends.includes(m)).sort());
+  list(_t('Depende de'), v.depends);
+  list(_t('Lo usan'), Object.keys(D.modules).filter(x => D.modules[x].depends.includes(m)).sort());
   const ms = modelsOf(m);
   if (ms.length) {
-    b.append(el('h3', null, `Modelos (${ms.length})`));
+    b.append(el('h3', null, _t`Modelos (${ms.length})`));
     const c = el('div', 'chips');
-    ms.forEach(([model, e]) => { const ch = el('span', 'chip'); ch.innerHTML = `${e.kind === 'define' ? '✦ ' : ''}${model} <b>+${e.fields.length}</b>`; ch.title = e.kind === 'define' ? 'lo define' : 'lo extiende'; ch.onclick = () => { setTab(true); showModel(model); }; c.append(ch); });
+    ms.forEach(([model, e]) => { const ch = el('span', 'chip'); ch.innerHTML = `${e.kind === 'define' ? '✦ ' : ''}${model} <b>+${e.fields.length}</b>`; ch.title = e.kind === 'define' ? _t('lo define') : _t('lo extiende'); ch.onclick = () => { setTab(true); showModel(model); }; c.append(ch); });
     b.append(c);
-  } else if (!D.scanned.includes(m)) b.append(el('div', 'sub', 'Modelos no analizados (no lo usa ninguno de tus módulos).'));
+  } else if (!D.scanned.includes(m)) b.append(el('div', 'sub', _t('Modelos no analizados (no lo usa ninguno de tus módulos).')));
   $('#side').classList.add('open');
 }
 
@@ -229,10 +255,10 @@ function renderModelList() {
     (c ? touched : rest).push([model, c]);
   }
   touched.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); rest.sort((a, b) => a[0].localeCompare(b[0]));
-  const add = ([model, c]) => { const it = el('div', 'mi' + (model === G.model ? ' on' : '')); it.append(el('span', 'n', model)); if (c) it.append(el('span', 'c', `${c} tuyo${c > 1 ? 's' : ''}`)); it.onclick = () => showModel(model); L.append(it); };
-  L.append(el('div', 'sec', `Tocados por tus módulos (${touched.length})`)); touched.forEach(add);
-  if (q) { L.append(el('div', 'sec', `Otros (${rest.length})`)); rest.slice(0, 300).forEach(add); }
-  else L.append(el('div', 'sec', `+${rest.length} modelos más: búscalos arriba`));
+  const add = ([model, c]) => { const it = el('div', 'mi' + (model === G.model ? ' on' : '')); it.append(el('span', 'n', model)); if (c) it.append(el('span', 'c', _t`${c} tuyo${c > 1 ? 's' : ''}`)); it.onclick = () => showModel(model); L.append(it); };
+  L.append(el('div', 'sec', _t`Tocados por tus módulos (${touched.length})`)); touched.forEach(add);
+  if (q) { L.append(el('div', 'sec', _t`Otros (${rest.length})`)); rest.slice(0, 300).forEach(add); }
+  else L.append(el('div', 'sec', _t`+${rest.length} modelos más: búscalos arriba`));
   if (!G.model && touched[0]) showModel(touched[0][0]);
 }
 function showModel(model) {
@@ -242,29 +268,29 @@ function showModel(model) {
   const d = $('#mdetail'); d.replaceChildren();
   const mine = es.filter(e => D.modules[e.module] && D.modules[e.module].custom);
   const allFields = new Set(es.flatMap(e => e.fields.map(f => f[0])));
-  d.append(el('h2', null, model), el('div', 'sub', `${es.length} clase(s) en ${new Set(es.map(e => e.module)).size} módulo(s) · ${allFields.size} campos declarados · ${mine.length} de tus módulos lo tocan`));
+  d.append(el('h2', null, model), el('div', 'sub', _t`${es.length} clase(s) en ${new Set(es.map(e => e.module)).size} módulo(s) · ${allFields.size} campos declarados · ${mine.length} de tus módulos lo tocan`));
   const chain = el('div', 'chain');
   for (const e of es) {
     const v = D.modules[e.module] || {}, card = el('div', 'card' + (v.custom ? ' custom' : '') + (e.kind === 'define' ? ' define' : ''));
-    const h = el('div', 'h'); h.append(el('span', 'm', e.module), el('span', 'tag' + (e.kind === 'define' ? ' def' : ''), e.kind === 'define' ? 'define' : 'extiende'));
+    const h = el('div', 'h'); h.append(el('span', 'm', e.module), el('span', 'tag' + (e.kind === 'define' ? ' def' : ''), e.kind === 'define' ? 'define' : _t('extiende')));
     const f = el('span', 'file', `${e.cls} · ${e.file.split('/').slice(-2).join('/')}:${e.line}`); f.onclick = () => post({ cmd: 'openFile', path: e.file, line: e.line }); h.append(f);
     card.append(h);
-    if (e.mixins && e.mixins.length) card.append(el('div', 'meth', 'hereda de: ' + e.mixins.join(', ')));
+    if (e.mixins && e.mixins.length) card.append(el('div', 'meth', _t('hereda de: ') + e.mixins.join(', ')));
     if (e.fields.length) { const c = el('div', 'chips'); e.fields.forEach(([n, t, line]) => { const ch = el('span', 'chip'); ch.innerHTML = `${n} <b>${t}</b>`; ch.onclick = () => post({ cmd: 'openFile', path: e.file, line }); c.append(ch); }); card.append(c); }
     const meth = e.methods.filter(m => !m.startsWith('__'));
-    if (meth.length) card.append(el('div', 'meth', 'métodos: ' + meth.slice(0, 24).join(', ') + (meth.length > 24 ? ` … +${meth.length - 24}` : '')));
+    if (meth.length) card.append(el('div', 'meth', _t('métodos: ') + meth.slice(0, 24).join(', ') + (meth.length > 24 ? ` … +${meth.length - 24}` : '')));
     chain.append(card);
   }
   d.append(chain);
-  const ask = el('button', 'btn ask', '💬 Preguntar a Claude sobre este modelo');
-  ask.onclick = () => post({ cmd: 'ask', text: `Explícame cómo está compuesto el modelo ${model} en este proyecto: qué lo define, qué agrega cada uno de mis módulos (${mine.map(e => e.module).join(', ') || 'ninguno'}), y si ves conflictos entre overrides (métodos sobrescritos en varios módulos sin super(), campos redefinidos). Usa el código del proyecto.` });
+  const ask = el('button', 'btn ask', _t('💬 Preguntar a Claude sobre este modelo'));
+  ask.onclick = () => post({ cmd: 'ask', text: _t`Explícame cómo está compuesto el modelo ${model} en este proyecto: qué lo define, qué agrega cada uno de mis módulos (${mine.map(e => e.module).join(', ') || _t('ninguno')}), y si ves conflictos entre overrides (métodos sobrescritos en varios módulos sin super(), campos redefinidos). Usa el código del proyecto.` });
   d.append(ask);
 }
 
 // ---------- Interacción ----------
 function setTab(models) {
   document.body.classList.toggle('mdl', models); $('#tMdl').classList.toggle('on', models); $('#tMod').classList.toggle('on', !models);
-  $('#q').placeholder = models ? 'Buscar modelo…' : 'Buscar módulo…'; $('#side').classList.remove('open'); sel = null;
+  $('#q').placeholder = models ? _t('Buscar modelo…') : _t('Buscar módulo…'); $('#side').classList.remove('open'); sel = null;
   if (models && D) renderModelList();
 }
 $('#tMod').onclick = () => setTab(false); $('#tMdl').onclick = () => setTab(true);

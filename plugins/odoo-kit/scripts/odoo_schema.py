@@ -12,9 +12,16 @@ Uso: python odoo_schema.py --db NOMBRE [--conf odoo.conf]  → JSON por la salid
        → filas de la tabla del modelo (solo lectura; los nombres de columna se validan contra ir_model_fields)
 """
 import argparse
+import os
 import configparser
 import json
 import sys
+
+EN = os.environ.get("ODOO_KIT_LANG", "").lower().startswith("en")
+
+
+def L(es, en):
+    return en if EN else es
 
 
 def conf_options(path):
@@ -56,7 +63,7 @@ def main():
     try:
         import psycopg2
     except ImportError:
-        print(json.dumps({"error": "nopsycopg", "message": f"{sys.executable} no tiene psycopg2: usa el Python del entorno de Odoo (ajuste odooKit.odooPython)."}))
+        print(json.dumps({"error": "nopsycopg", "message": L(f"{sys.executable} no tiene psycopg2: usa el Python del entorno de Odoo (ajuste odooKit.odooPython).", f"{sys.executable} has no psycopg2: use the Python of your Odoo environment (setting odooKit.odooPython).")}))
         return
     opts = conf_options(args.conf)
     params = {"dbname": args.db}
@@ -78,7 +85,7 @@ def main():
 
     mcols, fcols = cols("ir_model"), cols("ir_model_fields")
     if not mcols:
-        print(json.dumps({"error": "notodoo", "message": f"La base {args.db} no parece de Odoo (no tiene ir_model)."}))
+        print(json.dumps({"error": "notodoo", "message": L(f"La base {args.db} no parece de Odoo (no tiene ir_model).", f"Database {args.db} doesn't look like an Odoo database (it has no ir_model).")}))
         return
 
     lang = "en_US"
@@ -187,12 +194,12 @@ def rows(cr, args, lang):
     cr.execute("SELECT name, ttype, COALESCE(relation, '') FROM ir_model_fields WHERE model = %s", (args.rows,))
     defs = {n: (t, r) for n, t, r in cr.fetchall()}
     if not defs:
-        return {"error": "model", "message": f"No existe el modelo {args.rows}."}
+        return {"error": "model", "message": L(f"No existe el modelo {args.rows}.", f"Model {args.rows} doesn't exist.")}
     table = args.rows.replace(".", "_")
     cr.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s", (table,))
     real = {r[0] for r in cr.fetchall()}
     if not real:
-        return {"error": "table", "message": f"{args.rows} no tiene tabla (es abstracto o no guarda datos)."}
+        return {"error": "table", "message": L(f"{args.rows} no tiene tabla (es abstracto o no guarda datos).", f"{args.rows} has no table (it's abstract or doesn't store data).")}
     cols = [c for c in args.cols.split(",") if c in real and c in defs] if args.cols else []
     if not cols:  # columnas por defecto: id, nombre y los campos sencillos más útiles
         prefer = ["id", "name", "display_name", "complete_name", "login", "code", "ref", "email", "state", "date",

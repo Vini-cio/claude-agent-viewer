@@ -1,4 +1,5 @@
 'use strict';
+const { t: _t } = require('./i18n');
 // 👁 Ver una base de datos de Odoo: diagrama interactivo de modelos, tablas, campos y relaciones (schema.html).
 // El esquema se lee de PostgreSQL con plugins/odoo-kit/scripts/odoo_schema.py, usando el Python del entorno de Odoo
 // (tiene psycopg2) y los datos db_* del .conf: no hace falta la contraseña maestra ni un usuario de Odoo.
@@ -28,17 +29,17 @@ function activate(context, getServer, serverUrl) {
     const { python, conf } = await profile();
     const args = [U.scriptPath(context, 'odoo_schema.py'), '--db', db];
     if (conf) args.push('--conf', conf);
-    cp.execFile(python, args, { timeout: 120000, maxBuffer: 256 * 1024 * 1024 }, (err, stdout, stderr) => {
+    cp.execFile(python, args, { timeout: 120000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ODOO_KIT_LANG: require('./i18n').current() } }, (err, stdout, stderr) => {
       if (!panels.has(db)) return;
       let data = null; try { data = JSON.parse(stdout); } catch (_) { /* abajo */ }
       if (!data) {
-        const why = err && err.code === 'ENOENT' ? `No encontré ${python}. Configura odooKit.odooPython con el Python de tu entorno de Odoo.`
-          : ((stderr || (err && err.message) || 'sin respuesta').trim().split('\n').slice(-4).join('\n'));
+        const why = err && err.code === 'ENOENT' ? _t`No encontré ${python}. Configura odooKit.odooPython con el Python de tu entorno de Odoo.`
+          : ((stderr || (err && err.message) || _t('sin respuesta')).trim().split('\n').slice(-4).join('\n'));
         return panel.webview.postMessage({ type: 'error', text: why });
       }
       if (data.error) {
-        const hint = data.error === 'connect' ? `\n\nUso los datos db_host/db_port/db_user/db_password de ${conf ? path.basename(conf) : '(sin .conf)'}.` : '';
-        return panel.webview.postMessage({ type: 'error', title: data.error === 'connect' ? 'No pude conectar con PostgreSQL' : 'No pude leer la base', text: data.message + hint });
+        const hint = data.error === 'connect' ? _t`\n\nUso los datos db_host/db_port/db_user/db_password de ${conf ? path.basename(conf) : _t('(sin .conf)')}.` : '';
+        return panel.webview.postMessage({ type: 'error', title: data.error === 'connect' ? _t('No pude conectar con PostgreSQL') : _t('No pude leer la base'), text: data.message + hint });
       }
       panel.webview.postMessage({ type: 'data', data, url: serverUrl(), model });
       loadCode(panel, db, python, conf, data.installed || []);
@@ -50,10 +51,10 @@ function activate(context, getServer, serverUrl) {
     const ws = U.workspaceRoot(); if (!ws || !installed.length) return;
     const args = [U.scriptPath(context, 'odoo_map.py'), ws, '--scan', installed.join(',')];
     if (conf) args.push('--conf', conf);
-    cp.execFile(python, args, { timeout: 180000, maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
+    cp.execFile(python, args, { timeout: 180000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ODOO_KIT_LANG: require('./i18n').current() } }, (err, stdout) => {
       if (panels.get(db) !== panel) return;
       let code = null; try { code = JSON.parse(stdout); } catch (_) { /* sin código */ }
-      if (!code) return panel.webview.postMessage({ type: 'code', error: 'No pude analizar el código de los módulos.' });
+      if (!code) return panel.webview.postMessage({ type: 'code', error: _t('No pude analizar el código de los módulos.') });
       const slim = {};
       for (const [model, entries] of Object.entries(code.models)) slim[model] = entries.map(e => ({ module: e.module, kind: e.kind, file: e.file, line: e.line, cls: e.cls,
         fields: e.fields, methods: (e.methods || []).length, mixins: e.mixins, inherits: e.inherits }));
@@ -68,8 +69,8 @@ function activate(context, getServer, serverUrl) {
     const args = [U.scriptPath(context, 'odoo_schema.py'), '--db', db, '--rows', String(m.model || ''), '--q', String(m.q || ''),
       '--offset', String(m.offset | 0), '--limit', String(m.limit | 0 || 50), '--order', String(m.order || ''), '--cols', (m.cols || []).join(',')];
     if (conf) args.push('--conf', conf);
-    cp.execFile(python, args, { timeout: 60000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      let r = null; try { r = JSON.parse(stdout); } catch (_) { r = { error: 'run', message: (stderr || (err && err.message) || 'sin respuesta').trim().split('\n').slice(-3).join('\n') }; }
+    cp.execFile(python, args, { timeout: 60000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ODOO_KIT_LANG: require('./i18n').current() } }, (err, stdout, stderr) => {
+      let r = null; try { r = JSON.parse(stdout); } catch (_) { r = { error: 'run', message: (stderr || (err && err.message) || _t('sin respuesta')).trim().split('\n').slice(-3).join('\n') }; }
       panel.webview.postMessage({ type: 'rows', req: m.req, ...r });
     });
   }
@@ -80,26 +81,32 @@ function activate(context, getServer, serverUrl) {
     if (!s || !modules.length) return;
     const snap = s.snapshot ? s.snapshot() : {};
     if (snap.db && snap.db !== db) {
-      vscode.window.showWarningMessage(`El servidor de Odoo del visor usa la base "${snap.db}", no "${db}". Cámbiala en 🟢 Odoo → Cambiar base de datos, o actualiza a mano con -d ${db} -u ${modules.join(',')}.`);
+      vscode.window.showWarningMessage(_t`El servidor de Odoo del visor usa la base "${snap.db}", no "${db}". Cámbiala en 🟢 Odoo → Cambiar base de datos, o actualiza a mano con -d ${db} -u ${modules.join(',')}.`);
       return;
     }
-    const ok = await vscode.window.showInformationMessage(`¿Reiniciar Odoo actualizando ${modules.join(', ')} en la base ${db}?`, { modal: true }, 'Reiniciar y actualizar');
+    const ok = await vscode.window.showInformationMessage(_t`¿Reiniciar Odoo actualizando ${modules.join(', ')} en la base ${db}?`, { modal: true }, _t('Reiniciar y actualizar'));
     if (!ok) return;
-    const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Odoo: actualizando ${modules.join(', ')}…` }, () => s.restart({ update: modules }));
-    if (r && r.ok) { vscode.window.showInformationMessage(`Odoo actualizó ${modules.join(', ')}.`); load(panel, db); }
-    else vscode.window.showErrorMessage(`Odoo: ${(r && (r.error || (r.errors && r.errors[0] && r.errors[0].title))) || 'la actualización falló'}. Mira el log en 🟢 Odoo.`);
+    const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: _t`Odoo: actualizando ${modules.join(', ')}…` }, () => s.restart({ update: modules }));
+    if (r && r.ok) { vscode.window.showInformationMessage(_t`Odoo actualizó ${modules.join(', ')}.`); load(panel, db); }
+    else vscode.window.showErrorMessage(_t`Odoo: ${(r && (r.error || (r.errors && r.errors[0] && r.errors[0].title))) || _t('la actualización falló')}. Mira el log en 🟢 Odoo.`);
+  }
+
+  function render(panel, db) {
+    const nonce = crypto.randomBytes(16).toString('base64');
+    panel.title = _t`Base ${db}`;
+    panel.webview.html = fs.readFileSync(path.join(context.extensionPath, 'schema.html'), 'utf8')
+      .replace('/*__I18N__*/', () => require('./i18n').webPrelude())
+      .replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">`)
+      .replace('<script>', `<script nonce="${nonce}">`)
+      .replace('acquireVsCodeApi();', `acquireVsCodeApi(); VS.setState({ ...(VS.getState() || {}), db: ${JSON.stringify(db)} });`);
   }
 
   function setup(panel, db) {
     panels.set(db, panel);
-    panel.title = `Base ${db}`;
+    panel.title = _t`Base ${db}`;
     panel.iconPath = new vscode.ThemeIcon('database');
     panel.webview.options = { enableScripts: true, localResourceRoots: [] };
-    const nonce = crypto.randomBytes(16).toString('base64');
-    panel.webview.html = fs.readFileSync(path.join(context.extensionPath, 'schema.html'), 'utf8')
-      .replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">`)
-      .replace('<script>', `<script nonce="${nonce}">`)
-      .replace('acquireVsCodeApi();', `acquireVsCodeApi(); VS.setState({ ...(VS.getState() || {}), db: ${JSON.stringify(db)} });`);
+    render(panel, db);
     panel.onDidDispose(() => { if (panels.get(db) === panel) panels.delete(db); });
     panel.webview.onDidReceiveMessage(m => {
       if (m.cmd === 'ready' || m.cmd === 'refresh') load(panel, db, panel._model);
@@ -108,8 +115,8 @@ function activate(context, getServer, serverUrl) {
       if (m.cmd === 'openCode' && typeof m.file === 'string' && /\.py$/.test(m.file) && fs.existsSync(m.file))
         vscode.window.showTextDocument(vscode.Uri.file(m.file), { viewColumn: vscode.ViewColumn.Beside, preview: true,
           selection: m.line ? new vscode.Range(m.line - 1, 0, m.line - 1, 0) : undefined });
-      if (m.cmd === 'ask') U.sendToClaude(m.text, 'el contexto del modelo');
-      if (m.cmd === 'copy') { vscode.env.clipboard.writeText(String(m.text)); vscode.window.setStatusBarMessage(`Copiado: ${m.text}`, 2500); }
+      if (m.cmd === 'ask') U.sendToClaude(m.text, _t('el contexto del modelo'));
+      if (m.cmd === 'copy') { vscode.env.clipboard.writeText(String(m.text)); vscode.window.setStatusBarMessage(_t`Copiado: ${m.text}`, 2500); }
       if (m.cmd === 'browser' && /^[\w.]+$/.test(m.model))
         vscode.env.openExternal(vscode.Uri.parse(`${serverUrl()}/web?db=${encodeURIComponent(db)}#model=${m.model}&view_type=list`));
     });
@@ -119,7 +126,7 @@ function activate(context, getServer, serverUrl) {
     if (!db || !NAME_RE.test(db)) return;
     const old = panels.get(db);
     if (old) { old.reveal(); if (model) old.webview.postMessage({ type: 'focus', model }); return; }
-    const panel = vscode.window.createWebviewPanel('odooKitSchema', `Base ${db}`, vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+    const panel = vscode.window.createWebviewPanel('odooKitSchema', _t`Base ${db}`, vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
     panel._model = model;
     setup(panel, db);
   }
@@ -131,7 +138,7 @@ function activate(context, getServer, serverUrl) {
     setup(panel, db);
   }
 
-  return { open, restore };
+  return { open, restore, render: () => panels.forEach((p, db) => render(p, db)) };
 }
 
 module.exports = { activate };

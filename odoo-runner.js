@@ -1,4 +1,5 @@
 'use strict';
+const { t: _t } = require('./i18n');
 // Panel de pruebas y logs de Odoo: actualizar / instalar / testear módulos en la base de PRUEBAS,
 // con el log interpretado en vivo (errores, tracebacks clicables, tests) en la barra lateral y en el visor animado.
 const vscode = require('vscode');
@@ -10,8 +11,8 @@ const U = require('./odoo-util');
 const LINE = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ \d+ (DEBUG|INFO|WARNING|ERROR|CRITICAL) (\S+) (\S+): ?(.*)$/;
 const FRAME = /File "([^"]+)", line (\d+), in (\S+)/g;
 const ACTIONS = {
-  update: { label: 'Actualizar', icon: '🔄', flag: '-u' },
-  install: { label: 'Instalar', icon: '📥', flag: '-i' },
+  update: { label: _t('Actualizar'), icon: '🔄', flag: '-u' },
+  install: { label: _t('Instalar'), icon: '📥', flag: '-i' },
   test: { label: 'Tests', icon: '🧪', flag: '-u' },
 };
 
@@ -40,7 +41,7 @@ class LogParser {
     frame = frame || last;
     const lastLine = r.lines.map(l => l.trim()).filter(Boolean).pop() || r.msg;
     const test = r.msg.match(/^(FAIL|ERROR): (\S+)/);
-    const title = test ? `${test[1] === 'FAIL' ? 'Test fallido' : 'Error en test'}: ${test[2].split('.').pop()}`
+    const title = test ? `${test[1] === 'FAIL' ? _t('Test fallido') : _t('Error en test')}: ${test[2].split('.').pop()}`
                        : (/Error|Exception|Warning/.test(lastLine) && r.lines.length > 1 ? lastLine : r.msg).slice(0, 160);
     const err = { title, level: r.level, logger: r.logger, text, frame, test: !!test };
     this.records.push(err);
@@ -64,12 +65,12 @@ function runItem(r) {
   const a = ACTIONS[r.action], secs = (((r.end || Date.now()) - r.start) / 1000).toFixed(0);
   const it = new vscode.TreeItem(`${a.label}: ${r.modules.join(', ')}`, r.errors.length ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
   const t = r.tests ? `${r.tests.total - r.tests.failed - r.tests.errors}/${r.tests.total} tests · ` : '';
-  it.description = r.status === 'running' ? `en curso… ${secs}s` : `${t}${r.errors.length ? r.errors.length + ' error(es) · ' : ''}${secs}s · ${r.db}`;
+  it.description = r.status === 'running' ? _t`en curso… ${secs}s` : `${t}${r.errors.length ? r.errors.length + _t(' error(es) · ') : ''}${secs}s · ${r.db}`;
   it.iconPath = new vscode.ThemeIcon({ running: 'loading~spin', ok: 'pass', fail: 'error', stopped: 'debug-stop' }[r.status],
     r.status === 'ok' ? new vscode.ThemeColor('testing.iconPassed') : r.status === 'fail' ? new vscode.ThemeColor('testing.iconFailed') : undefined);
-  it.tooltip = `${a.label} ${r.modules.join(', ')} en ${r.db}\n${new Date(r.start).toLocaleString()}`;
+  it.tooltip = _t`${a.label} ${r.modules.join(', ')} en ${r.db}\n${new Date(r.start).toLocaleString()}`;
   it.contextValue = r.status === 'running' ? 'odooRunActive' : 'odooRun';
-  it.command = { command: 'odooKit.showOutput', title: 'Ver log' };
+  it.command = { command: 'odooKit.showOutput', title: _t('Ver log') };
   return it;
 }
 
@@ -79,7 +80,7 @@ function errItem(e, run, i) {
   it.iconPath = new vscode.ThemeIcon(e.test ? 'beaker' : 'error', new vscode.ThemeColor('testing.iconFailed'));
   it.tooltip = new vscode.MarkdownString('```\n' + e.text.slice(-3000) + '\n```');
   it.contextValue = 'odooError';
-  it.command = e.frame ? { command: 'odooKit.openFrame', title: 'Abrir', arguments: [e.frame] } : { command: 'odooKit.showOutput', title: 'Ver log' };
+  it.command = e.frame ? { command: 'odooKit.openFrame', title: _t('Abrir'), arguments: [e.frame] } : { command: 'odooKit.showOutput', title: _t('Ver log') };
   return it;
 }
 
@@ -96,9 +97,9 @@ function activate(context, hub) {
     if (!db || ask) {
       const conf = U.odooConfig();
       db = await vscode.window.showInputBox({
-        title: 'Base de datos de PRUEBAS', value: db || (conf && conf.dbName) || '',
-        prompt: 'Aquí se actualizarán módulos y se ejecutarán tests. No uses una base de producción.', ignoreFocusOut: true,
-        validateInput: v => /^[\w.-]+$/.test(v) ? null : 'Solo letras, números, punto, guion y guion bajo',
+        title: _t('Base de datos de PRUEBAS'), value: db || (conf && conf.dbName) || '',
+        prompt: _t('Aquí se actualizarán módulos y se ejecutarán tests. No uses una base de producción.'), ignoreFocusOut: true,
+        validateInput: v => /^[\w.-]+$/.test(v) ? null : _t('Solo letras, números, punto, guion y guion bajo'),
       });
       if (!db) return null;
       await context.workspaceState.update('odooKit.db', db);
@@ -117,11 +118,11 @@ function activate(context, hub) {
   }
 
   async function run(action, modules) {
-    if (proc) return vscode.window.showWarningMessage('Odoo: ya hay una ejecución en curso. Detenla o espera a que termine.');
+    if (proc) return vscode.window.showWarningMessage(_t('Odoo: ya hay una ejecución en curso. Detenla o espera a que termine.'));
     const src = U.odooSource();
-    if (!src) return vscode.window.showErrorMessage('Odoo: no encontré odoo-bin en el workspace. Configura odooKit.odooBin.');
+    if (!src) return vscode.window.showErrorMessage(_t('Odoo: no encontré odoo-bin en el workspace. Configura odooKit.odooBin.'));
     if (!modules) {
-      const picked = await U.pickModules(`${ACTIONS[action].label} módulo de Odoo`);
+      const picked = await U.pickModules(_t`${ACTIONS[action].label} módulo de Odoo`);
       if (!picked) return;
       modules = picked.map(m => m.name);
     }
@@ -174,21 +175,21 @@ function activate(context, hub) {
     };
     proc.stdout.on('data', d => feed(d.toString()));
     proc.stderr.on('data', d => feed(d.toString()));
-    proc.on('error', err => { output.appendLine(`\nNo pude ejecutar ${U.odooPython()}: ${err.message}`); });
+    proc.on('error', err => { output.appendLine(_t`\nNo pude ejecutar ${U.odooPython()}: ${err.message}`); });
     proc.on('close', code => {
       if (buf) parser.push(buf);
       const e = parser.flush(); if (e) onErr(e);
       r.tests = parser.tests; r.end = Date.now();
       r.status = r.status === 'stopped' ? 'stopped' : (code === 0 && !r.errors.length && !(r.tests && (r.tests.failed || r.tests.errors))) ? 'ok' : 'fail';
       proc = null; tree.refresh();
-      output.appendLine(`\n— terminó con código ${code} (${((r.end - r.start) / 1000).toFixed(1)}s)`);
+      output.appendLine(_t`\n— terminó con código ${code} (${((r.end - r.start) / 1000).toFixed(1)}s)`);
       hub.viewer({ type: 'odooRun', phase: 'end', id: r.id, status: r.status, tests: r.tests, errors: r.errors.slice(0, 12).map(slim), secs: (r.end - r.start) / 1000 });
       const msg = r.status === 'ok' ? `Odoo: ${ACTIONS[action].label.toLowerCase()} ${modules.join(', ')} OK` + (r.tests ? ` · ${r.tests.total} tests` : '')
-        : r.status === 'stopped' ? 'Odoo: ejecución detenida' : `Odoo: ${ACTIONS[action].label.toLowerCase()} ${modules.join(', ')} falló (${r.errors.length} error(es))`;
-      (r.status === 'fail' ? vscode.window.showErrorMessage : vscode.window.showInformationMessage)(msg, ...(r.status === 'fail' ? ['Ver errores', 'Enviar a Claude'] : []))
+        : r.status === 'stopped' ? _t('Odoo: ejecución detenida') : _t`Odoo: ${ACTIONS[action].label.toLowerCase()} ${modules.join(', ')} falló (${r.errors.length} error(es))`;
+      (r.status === 'fail' ? vscode.window.showErrorMessage : vscode.window.showInformationMessage)(msg, ...(r.status === 'fail' ? [_t('Ver errores'), _t('Enviar a Claude')] : []))
         .then(choice => {
-          if (choice === 'Ver errores') vscode.commands.executeCommand('odooKit.runs.focus');
-          if (choice === 'Enviar a Claude' && r.errors[0]) sendError(r.errors[0], r);
+          if (choice === _t('Ver errores')) vscode.commands.executeCommand('odooKit.runs.focus');
+          if (choice === _t('Enviar a Claude') && r.errors[0]) sendError(r.errors[0], r);
         });
     });
   }
@@ -196,24 +197,24 @@ function activate(context, hub) {
   function slim(e) { return { title: e.title, text: e.text.slice(-4000), frame: e.frame, test: e.test }; }
 
   function prompt(e, r) {
-    const where = e.frame ? `\nArchivo: ${e.frame.file}:${e.frame.line}` : '';
-    return `Odoo falló al ${ACTIONS[r.action].label.toLowerCase()} ${r.modules.join(', ')} en la base de pruebas "${r.db}".${where}\n\n` +
-      '```\n' + e.text.slice(-6000) + '\n```\n\nEncuentra la causa en el código del módulo y corrígela. Después dime qué cambiaste y cómo volver a probarlo.';
+    const where = e.frame ? _t`\nArchivo: ${e.frame.file}:${e.frame.line}` : '';
+    return _t`Odoo falló al ${ACTIONS[r.action].label.toLowerCase()} ${r.modules.join(', ')} en la base de pruebas "${r.db}".${where}\n\n` +
+      '```\n' + e.text.slice(-6000) + _t('\n```\n\nEncuentra la causa en el código del módulo y corrígela. Después dime qué cambiaste y cómo volver a probarlo.');
   }
-  function sendError(e, r) { U.sendToClaude(prompt(e, r), 'el error'); }
+  function sendError(e, r) { U.sendToClaude(prompt(e, r), _t('el error')); }
 
   context.subscriptions.push(
     vscode.commands.registerCommand('odooKit.update', mods => run('update', Array.isArray(mods) ? mods : null)),
     vscode.commands.registerCommand('odooKit.install', mods => run('install', Array.isArray(mods) ? mods : null)),
     vscode.commands.registerCommand('odooKit.test', mods => run('test', Array.isArray(mods) ? mods : null)),
     vscode.commands.registerCommand('odooKit.stop', () => { if (proc) { tree.runs[0].status = 'stopped'; proc.kill('SIGINT'); } }),
-    vscode.commands.registerCommand('odooKit.setDatabase', () => database(true).then(db => db && vscode.window.showInformationMessage(`Odoo: base de pruebas = ${db}`))),
+    vscode.commands.registerCommand('odooKit.setDatabase', () => database(true).then(db => db && vscode.window.showInformationMessage(_t`Odoo: base de pruebas = ${db}`))),
     vscode.commands.registerCommand('odooKit.clearRuns', () => { tree.runs = tree.runs.filter(r => r.status === 'running'); runDiag.clear(); tree.refresh(); }),
     vscode.commands.registerCommand('odooKit.showOutput', () => output.show(true)),
     vscode.commands.registerCommand('odooKit.openFrame', f => vscode.window.showTextDocument(vscode.Uri.file(f.file), { selection: new vscode.Range(f.line - 1, 0, f.line - 1, 0), preview: true })),
     vscode.commands.registerCommand('odooKit.sendErrorToClaude', el => {
       const e = el && el.err ? el.err : (tree.runs[0] && tree.runs[0].errors[0]);
-      if (!e) return vscode.window.showInformationMessage('Odoo: no hay errores para enviar.');
+      if (!e) return vscode.window.showInformationMessage(_t('Odoo: no hay errores para enviar.'));
       sendError(e, el && el.run ? el.run : tree.runs[0]);
     }),
     vscode.commands.registerCommand('odooKit.copyError', el => el && el.err && vscode.env.clipboard.writeText(el.err.text)),

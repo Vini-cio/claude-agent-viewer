@@ -1,4 +1,5 @@
 'use strict';
+const { t: _t } = require('./i18n');
 // Botón de enviar del visor: habla con Claude Code por su protocolo de control (stream-json por stdin/stdout).
 //   claude -p --input-format stream-json --output-format stream-json --verbose
 //          --permission-mode <modo> --permission-prompt-tool stdio [--resume id] [--add-dir ...]
@@ -53,7 +54,7 @@ function ask(opts) {
             toolUseId: r.tool_use_id || null, blockedPath: r.blocked_path || null, reason: r.decision_reason || null,
           });
         } else {
-          write({ type: 'control_response', response: { subtype: 'error', request_id: e.request_id, error: `Agent Viewer no admite "${r.subtype}"` } });
+          write({ type: 'control_response', response: { subtype: 'error', request_id: e.request_id, error: _t`Agent Viewer no admite "${r.subtype}"` } });
         }
         continue;
       }
@@ -82,7 +83,7 @@ function ask(opts) {
     if (errBuf.trim()) stderrLines.push(errBuf.trim());
     opts.onClose && opts.onClose({ code, result, stderr: stderrLines.slice() });
   };
-  proc.on('error', err => { stderrLines.push(err.code === 'ENOENT' ? `No encontré ${opts.bin}` : err.message); finish(-1); });
+  proc.on('error', err => { stderrLines.push(err.code === 'ENOENT' ? _t`No encontré ${opts.bin}` : err.message); finish(-1); });
   proc.on('close', code => finish(code));
 
   return {

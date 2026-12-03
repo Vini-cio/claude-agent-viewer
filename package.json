@@ -1,8 +1,8 @@
 {
   "name": "claude-agent-viewer",
   "displayName": "Agent Viewer for Claude Code + Odoo",
-  "description": "Watch Claude Code work as animated robots (scene or office with 6 styles), see the files it touches, usage and limits, and talk to it — plus Odoo tools: start/restart your Odoo server (Claude can too), view your database as an interactive diagram (models, fields, relations, data, code ↔ DB check), module checks, tests, OCA helper, module map. | Mira a Claude Code trabajar como robots (escena u oficina), qué archivos toca, su consumo, y háblale — más herramientas de Odoo: arranca y reinicia tu servidor (Claude también) y mira tu base como un diagrama interactivo (modelos, campos, relaciones, datos y código).",
-  "version": "0.13.0",
+  "description": "Watch Claude Code work as animated robots (scene or office), see the files it touches, usage and limits, talk to it, hear when it starts, needs you or finishes, and review or undo each turn — plus Odoo tools: start, restart and debug your Odoo server (Claude can restart it too), view your database as an interactive diagram (models, fields, relations, data, code ↔ DB check), module checks, tests, OCA helper. In English or Spanish. | Mira a Claude Code trabajar como robots, qué archivos toca y su consumo, háblale, escucha cuándo empieza, te necesita o termina, y revisa o deshaz cada turno — más herramientas de Odoo: arranca, reinicia y depura tu servidor, mira tu base como un diagrama interactivo. En español o inglés.",
+  "version": "0.14.0",
   "publisher": "vini-cio",
   "license": "MIT",
   "repository": {
@@ -41,221 +41,227 @@
     "commands": [
       {
         "command": "claudeAgentViewer.open",
-        "title": "Abrir visor de agentes",
+        "title": "%cmd.claudeAgentViewer.open%",
         "category": "Agent Viewer",
         "icon": "$(type-hierarchy)"
       },
       {
         "command": "claudeAgentViewer.pickSession",
-        "title": "Elegir sesión",
+        "title": "%cmd.claudeAgentViewer.pickSession%",
         "category": "Agent Viewer"
       },
       {
         "command": "odooKit.test",
-        "title": "Odoo: ejecutar tests de un módulo",
+        "title": "%cmd.odooKit.test%",
         "category": "Agent Viewer",
         "icon": "$(beaker)"
       },
       {
         "command": "odooKit.update",
-        "title": "Odoo: actualizar módulo (-u)",
+        "title": "%cmd.odooKit.update%",
         "category": "Agent Viewer",
         "icon": "$(sync)"
       },
       {
         "command": "odooKit.install",
-        "title": "Odoo: instalar módulo (-i)",
+        "title": "%cmd.odooKit.install%",
         "category": "Agent Viewer",
         "icon": "$(cloud-download)"
       },
       {
         "command": "odooKit.stop",
-        "title": "Odoo: detener ejecución",
+        "title": "%cmd.odooKit.stop%",
         "category": "Agent Viewer",
         "icon": "$(debug-stop)"
       },
       {
         "command": "odooKit.setDatabase",
-        "title": "Odoo: cambiar base de datos de pruebas",
+        "title": "%cmd.odooKit.setDatabase%",
         "category": "Agent Viewer",
         "icon": "$(database)"
       },
       {
         "command": "odooKit.clearRuns",
-        "title": "Odoo: limpiar historial",
+        "title": "%cmd.odooKit.clearRuns%",
         "category": "Agent Viewer",
         "icon": "$(clear-all)"
       },
       {
         "command": "odooKit.showOutput",
-        "title": "Odoo: ver log de la última ejecución",
+        "title": "%cmd.odooKit.showOutput%",
         "category": "Agent Viewer",
         "icon": "$(output)"
       },
       {
         "command": "odooKit.openFrame",
-        "title": "Odoo: abrir archivo del error",
+        "title": "%cmd.odooKit.openFrame%",
         "category": "Agent Viewer"
       },
       {
         "command": "odooKit.sendErrorToClaude",
-        "title": "Odoo: enviar error a Claude",
+        "title": "%cmd.odooKit.sendErrorToClaude%",
         "category": "Agent Viewer",
         "icon": "$(comment-discussion)"
       },
       {
         "command": "odooKit.copyError",
-        "title": "Odoo: copiar traceback",
+        "title": "%cmd.odooKit.copyError%",
         "category": "Agent Viewer",
         "icon": "$(copy)"
       },
       {
         "command": "odooKit.checkModule",
-        "title": "Odoo: revisar módulo completo",
+        "title": "%cmd.odooKit.checkModule%",
         "category": "Agent Viewer",
         "icon": "$(checklist)"
       },
       {
         "command": "odooKit.schema",
-        "title": "Odoo: ver base de datos (tablas, campos y relaciones)",
+        "title": "%cmd.odooKit.schema%",
         "category": "Agent Viewer",
         "icon": "$(database)"
       },
       {
         "command": "odooKit.map",
-        "title": "Odoo: mapa de módulos y modelos",
+        "title": "%cmd.odooKit.map%",
         "category": "Agent Viewer",
         "icon": "$(type-hierarchy-sub)"
       },
       {
         "command": "odooKit.connect",
-        "title": "Odoo: conectar Claude con mi Odoo (solo lectura)",
+        "title": "%cmd.odooKit.connect%",
         "category": "Agent Viewer",
         "icon": "$(plug)"
       },
       {
         "command": "odooKit.installClaudePlugin",
-        "title": "Odoo: instalar el plugin odoo-kit en Claude Code",
+        "title": "%cmd.odooKit.installClaudePlugin%",
         "category": "Agent Viewer",
         "icon": "$(extensions)"
       },
       {
         "command": "odooKit.ocaCheck",
-        "title": "OCA: revisar módulo",
+        "title": "%cmd.odooKit.ocaCheck%",
         "category": "Agent Viewer",
         "icon": "$(verified)"
       },
       {
         "command": "odooKit.ocaPreCommit",
-        "title": "OCA: ejecutar pre-commit en el módulo",
+        "title": "%cmd.odooKit.ocaPreCommit%",
         "category": "Agent Viewer",
         "icon": "$(wand)"
       },
       {
         "command": "odooKit.ocaReadme",
-        "title": "OCA: crear fragmentos readme/",
+        "title": "%cmd.odooKit.ocaReadme%",
         "category": "Agent Viewer",
         "icon": "$(book)"
       },
       {
         "command": "odooKit.ocaMigration",
-        "title": "OCA: preparar migración de versión",
+        "title": "%cmd.odooKit.ocaMigration%",
         "category": "Agent Viewer",
         "icon": "$(git-merge)"
       },
       {
         "command": "agentViewer.newChat",
-        "title": "Claude: nuevo chat",
+        "title": "%cmd.agentViewer.newChat%",
         "category": "Agent Viewer",
         "icon": "$(add)"
       },
       {
         "command": "agentViewer.newChatTerminal",
-        "title": "Claude: nuevo chat en la terminal",
+        "title": "%cmd.agentViewer.newChatTerminal%",
         "category": "Agent Viewer",
         "icon": "$(terminal)"
       },
       {
         "command": "agentViewer.installClaude",
-        "title": "Claude: instalar Claude Code",
+        "title": "%cmd.agentViewer.installClaude%",
         "category": "Agent Viewer",
         "icon": "$(cloud-download)"
       },
       {
         "command": "agentViewer.refreshClaude",
-        "title": "Claude: actualizar chats, agentes y consumo",
+        "title": "%cmd.agentViewer.refreshClaude%",
         "category": "Agent Viewer",
         "icon": "$(refresh)"
       },
       {
         "command": "agentViewer.resumeInTerminal",
-        "title": "Continuar este chat en la terminal",
+        "title": "%cmd.agentViewer.resumeInTerminal%",
         "category": "Agent Viewer",
         "icon": "$(terminal)"
       },
       {
         "command": "agentViewer.openSession",
-        "title": "Ver este chat en el visor",
+        "title": "%cmd.agentViewer.openSession%",
         "category": "Agent Viewer",
         "icon": "$(type-hierarchy)"
       },
       {
         "command": "odooKit.askClaudeFix",
-        "title": "Odoo: pedir a Claude que corrija este aviso",
+        "title": "%cmd.odooKit.askClaudeFix%",
         "category": "Agent Viewer"
       },
       {
         "command": "agentViewer.deleteChat",
-        "title": "Eliminar chat",
+        "title": "%cmd.agentViewer.deleteChat%",
         "category": "Agent Viewer",
         "icon": "$(trash)"
       },
       {
         "command": "odooKit.databases",
-        "title": "Odoo: bases de datos (crear, duplicar, copia de seguridad…)",
+        "title": "%cmd.odooKit.databases%",
         "category": "Agent Viewer",
         "icon": "$(database)"
       },
       {
+        "command": "agentViewer.language",
+        "title": "%cmd.language%",
+        "category": "Agent Viewer",
+        "icon": "$(globe)"
+      },
+      {
         "command": "claudeAgentViewer.guide",
-        "title": "Guía de funciones (English / Español)",
+        "title": "%cmd.claudeAgentViewer.guide%",
         "category": "Agent Viewer",
         "icon": "$(question)"
       },
       {
         "command": "claudeAgentViewer.claudePanel",
-        "title": "Abrir el panel Claude (chats, agentes, consumo)",
+        "title": "%cmd.claudeAgentViewer.claudePanel%",
         "category": "Agent Viewer",
         "icon": "$(comment-discussion)"
       },
       {
         "command": "odooKit.server.menu",
-        "title": "Odoo: servidor (iniciar, detener, reiniciar…)",
+        "title": "%cmd.odooKit.server.menu%",
         "category": "Agent Viewer"
       },
       {
         "command": "odooKit.server.start",
-        "title": "Odoo: iniciar servidor",
+        "title": "%cmd.odooKit.server.start%",
         "category": "Agent Viewer"
       },
       {
         "command": "odooKit.server.stop",
-        "title": "Odoo: detener servidor",
+        "title": "%cmd.odooKit.server.stop%",
         "category": "Agent Viewer"
       },
       {
         "command": "odooKit.server.restart",
-        "title": "Odoo: reiniciar servidor",
+        "title": "%cmd.odooKit.server.restart%",
         "category": "Agent Viewer"
       },
       {
         "command": "odooKit.server.update",
-        "title": "Odoo: reiniciar servidor actualizando módulos…",
+        "title": "%cmd.odooKit.server.update%",
         "category": "Agent Viewer"
       },
       {
         "command": "odooKit.server.log",
-        "title": "Odoo: ver log del servidor",
+        "title": "%cmd.odooKit.server.log%",
         "category": "Agent Viewer"
       }
     ],
@@ -530,32 +536,48 @@
         "odooKit.checkOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "Odoo: revisar los .py, .xml e ir.model.access.csv de los módulos al abrirlos y al guardarlos (solo en proyectos Odoo)."
+          "description": "%cfg.odooKit.checkOnSave%"
         },
         "odooKit.pythonPath": {
           "type": "string",
           "default": "python3",
-          "description": "Odoo: Python 3 que ejecuta el revisor. Si pylint-odoo está instalado en ese Python, también se usan sus reglas."
+          "description": "%cfg.odooKit.pythonPath%"
         },
         "odooKit.odooBin": {
           "type": "string",
           "default": "",
-          "description": "Odoo: ruta de odoo-bin. Vacío = se detecta en el workspace (./odoo-bin, ./odoo/odoo-bin…)."
+          "description": "%cfg.odooKit.odooBin%"
         },
         "odooKit.odooPython": {
           "type": "string",
           "default": "",
-          "description": "Odoo: Python con el que se ejecuta odoo-bin. Vacío = venv/.venv del proyecto o python3."
+          "description": "%cfg.odooKit.odooPython%"
         },
         "odooKit.odooConfig": {
           "type": "string",
           "default": "",
-          "description": "Odoo: archivo .conf. Vacío = el primer .conf con [options] en la raíz del workspace."
+          "description": "%cfg.odooKit.odooConfig%"
         },
         "odooKit.serverUrl": {
           "type": "string",
           "default": "",
-          "description": "Odoo: URL del servidor para el panel 🗄️ Bases (p. ej. http://localhost:8069). Vacío = la de la conexión de Claude o el http_port del .conf."
+          "description": "%cfg.odooKit.serverUrl%"
+        },
+        "agentViewer.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "es",
+            "en"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "%agentViewer.language.auto%",
+            "Español",
+            "English"
+          ],
+          "description": "%agentViewer.language.description%",
+          "order": 0
         },
         "agentViewer.mode": {
           "type": "string",
@@ -566,11 +588,11 @@
           ],
           "default": "approve",
           "enumDescriptions": [
-            "📝 Manual: Claude solo planifica (modo plan). Cuando apruebas su plan, sigue con aprobación.",
-            "✋ Con aprobación: cada edición o comando te lo pregunta el robot con los carteles ✓ Sí / ✗ No.",
-            "🚀 Auto: Claude edita y ejecuta sin preguntar (la extensión aprueba todo salvo sus preguntas)."
+            "%cfg.agentViewer.mode.enum0%",
+            "%cfg.agentViewer.mode.enum1%",
+            "%cfg.agentViewer.mode.enum2%"
           ],
-          "description": "Qué puede hacer Claude cuando le escribes desde el visor. También se cambia con el selector junto al cuadro de texto."
+          "description": "%cfg.agentViewer.mode%"
         }
       }
     },
@@ -578,12 +600,12 @@
       "activitybar": [
         {
           "id": "agentViewerClaude",
-          "title": "Claude (Agent Viewer)",
+          "title": "%container.agentViewerClaude%",
           "icon": "images/claude-activity.svg"
         },
         {
           "id": "agentViewerOdoo",
-          "title": "Odoo (Agent Viewer)",
+          "title": "%container.agentViewerOdoo%",
           "icon": "images/odoo-activity.svg"
         }
       ]
@@ -592,34 +614,34 @@
       "agentViewerOdoo": [
         {
           "id": "odooKit.runs",
-          "name": "Pruebas y logs",
+          "name": "%view.odooKit.runs%",
           "when": "claudeAgentViewer.odoo"
         }
       ],
       "agentViewerClaude": [
         {
           "id": "agentViewer.chats",
-          "name": "Chats por proyecto"
+          "name": "%view.agentViewer.chats%"
         },
         {
           "id": "agentViewer.automations",
-          "name": "Agentes y automatizaciones",
+          "name": "%view.agentViewer.automations%",
           "visibility": "collapsed"
         },
         {
           "id": "agentViewer.usage",
-          "name": "Consumo y límites"
+          "name": "%view.agentViewer.usage%"
         }
       ]
     },
     "viewsWelcome": [
       {
         "view": "odooKit.runs",
-        "contents": "Ejecuta Odoo sobre tu base de PRUEBAS y mira el resultado aquí y en el visor de agentes.\n[🧪 Ejecutar tests](command:odooKit.test)\n[🔄 Actualizar módulo](command:odooKit.update)\n\nHerramientas:\n[🗺️ Mapa de módulos y modelos](command:odooKit.map)\n[✅ Revisión OCA](command:odooKit.ocaCheck)\n[🔌 Conectar Claude con mi Odoo](command:odooKit.connect)\n[🗄️ Bases de datos](command:odooKit.databases)\n[🧩 Instalar el plugin odoo-kit en Claude Code](command:odooKit.installClaudePlugin)\n[🤖 Abrir el visor de agentes](command:claudeAgentViewer.open)"
+        "contents": "%welcome.odooKit.runs.0%"
       },
       {
         "view": "agentViewer.chats",
-        "contents": "Todavía no hay chats de Claude Code en este equipo.\n[⬇️ Instalar Claude Code](command:agentViewer.installClaude)\n[💬 Nuevo chat](command:agentViewer.newChat)\n[🤖 Abrir el visor de agentes](command:claudeAgentViewer.open)"
+        "contents": "%welcome.agentViewer.chats.1%"
       }
     ]
   },

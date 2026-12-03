@@ -4,7 +4,10 @@
 const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
 
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'schema.html'), 'utf8');
+// AV_LANG=en → capturas en inglés (media/en-db-*.png)
+const EN = process.env.AV_LANG === 'en';
+const html = fs.readFileSync(path.join(root, 'schema.html'), 'utf8')
+  .replace('/*__I18N__*/', EN ? `window.__I18N = { lang: 'en', en: ${JSON.stringify(require(path.join(root, 'i18n', 'en.json'))).replace(/</g, '\\u003c')} };` : '');
 
 // ---------- esquema de demostración ----------
 const F = (n, t, l, o = {}) => ({ n, t, l, f: o.f || 's', m: o.m || '', ...(o.r ? { r: o.r } : {}), ...(o.rf ? { rf: o.rf } : {}), ...(o.rt ? { rt: o.rt } : {}) });
@@ -95,7 +98,7 @@ setTimeout(() => { send({ type: 'data', data: ${JSON.stringify(data)}, url: 'htt
 </script>`;
   const file = path.join(dir, out + '.html');
   fs.writeFileSync(file, html.replace('<head>', '<head>' + stub).replace('</body>', run + '</body>'));
-  const dest = path.join(root, 'media', out);
+  const dest = path.join(root, 'media', (EN ? 'en-' : '') + out);
   cp.execFileSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--window-size=1500,920', '--force-device-scale-factor=1.5',
     '--virtual-time-budget=5000', '--screenshot=' + dest, 'file://' + file], { stdio: 'ignore' });
   console.log(dest);

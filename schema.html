@@ -138,7 +138,7 @@
   .codelink { margin-left: 6px; color: var(--accent); cursor: pointer; font-size: 11px; opacity: .8; } .codelink:hover { opacity: 1; text-decoration: underline; }
   .fr.ghost { background: rgba(242,184,75,.09) !important; outline: 1px dashed rgba(242,184,75,.6); outline-offset: -2px; }
   .fr.ghost .fn { color: var(--m2m); } .fr.ghost .fi { color: var(--m2m); }
-  .fr.ghost:after { content: 'falta en la base'; position: absolute; right: 10px; font-size: 9.5px; color: var(--m2m); background: var(--card); padding: 0 4px; }
+  .fr.ghost:after { content: attr(data-ghost); position: absolute; right: 10px; font-size: 9.5px; color: var(--m2m); background: var(--card); padding: 0 4px; }
   .fr.gone .fn { text-decoration: line-through; color: var(--req); }
   .ghostchip { border-style: dashed; color: var(--m2m); border-color: #6b5320; }
   .diffnote { border: 1px solid #6b5320; background: #221c0e; border-radius: 9px; padding: 9px 11px; margin: 10px 0; }
@@ -228,12 +228,38 @@
 <div id="tip"></div>
 
 <script>
+/*__I18N__*/
+// idioma: la extensión define window.__I18N (español = texto original; inglés = diccionario con el español como clave)
+const I18N = window.__I18N || { lang: 'es', en: {} };
+function _t(s, ...v) {
+  const EN = I18N.lang === 'en' ? I18N.en : null;
+  if (Array.isArray(s) && s.raw) {
+    const key = s.join('{}'), tr = EN && EN[key];
+    if (tr != null) { if (/\{\d+\}/.test(tr)) return tr.replace(/\{(\d+)\}/g, (m, i) => String(v[+i])); let k = 0; return tr.replace(/\{\}/g, () => String(v[k++])); }
+    let out = s[0]; v.forEach((x, i) => { out += String(x) + s[i + 1]; }); return out;
+  }
+  return EN && EN[s] != null ? EN[s] : s;
+}
+// el texto fijo del HTML (botones, títulos, ayudas) se traduce una vez al cargar
+function translateDom(root) {
+  if (I18N.lang !== 'en') return;
+  const EN = I18N.en, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const s = n.nodeValue, k = s.trim();
+    if (k && EN[k] != null) n.nodeValue = s.slice(0, s.indexOf(k)) + EN[k] + s.slice(s.indexOf(k) + k.length);
+  }
+  for (const e of root.querySelectorAll('[title],[data-tip],[placeholder],[alt],[aria-label]'))
+    for (const a of ['title', 'data-tip', 'placeholder', 'alt', 'aria-label']) { const v = e.getAttribute(a); if (v && EN[v.trim()] != null) e.setAttribute(a, EN[v.trim()]); }
+}
+document.documentElement.lang = I18N.lang;
+translateDom(document.body);
+
 const VS = acquireVsCodeApi();
 const $ = s => document.querySelector(s);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function btn(text, fn, tip) { const b = el('button', 'btn', text); b.onclick = fn; if (tip) b.dataset.tip = tip; return b; }
 const nf = new Intl.NumberFormat('es');
-const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' M' : n >= 1e4 ? Math.round(n / 1e3) + ' mil' : nf.format(n);
+const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' M' : n >= 1e4 ? Math.round(n / 1e3) + _t(' mil') : nf.format(n);
 const fmtB = b => b >= 1073741824 ? (b / 1073741824).toFixed(1).replace('.', ',') + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 
 // ---------- datos ----------
@@ -332,6 +358,7 @@ let cards = new Map(), edges = [];
 function fieldRow(m, f, extra) {
   const dm = DIFF && DIFF.byModel.get(m.model), gone = dm && dm.extra.some(x => x.field === f.n);
   const rt = relType(f), r = el('div', 'fr' + (rt ? ' rel ' + rt : '') + (f.f.includes('r') ? ' req' : '') + (f.f.includes('c') || f.rel ? ' comp' : '') + (f.ghost ? ' ghost' : '') + (gone ? ' gone' : ''));
+  if (f.ghost) r.dataset.ghost = _t('falta en la base');
   r.dataset.f = f.n;
   r.append(el('span', 'fi', ICON[f.t] || '·'), el('span', 'fn', f.n));
   const t = el('span', 'ft', rt ? f.r : f.t);
@@ -349,7 +376,7 @@ function makeCard(name, o = {}) {
   const ml = el('div', 'ml'); ml.append(el('span', null, m.label || ''), el('span', null, '· ' + (m.module || '?'))); h.append(ml);
   const bd = el('div', 'badges');
   if (m.transient) bd.append(el('span', 'badge', '🪄'));
-  if (m.abstract) bd.append(el('span', 'badge', 'abstracto'));
+  if (m.abstract) bd.append(el('span', 'badge', _t('abstracto')));
   else if (m.hasTable) bd.append(el('span', 'badge', fmtN(m.rows || 0)));
   h.append(bd);
   h.dataset.tipM = name;
@@ -357,15 +384,15 @@ function makeCard(name, o = {}) {
   const fields = o.fields || [];
   let sec = null;
   for (const f of fields.slice(0, o.limit || 999)) {
-    const s = relType(f) ? 'Relaciones' : 'Campos';
+    const s = relType(f) ? _t('Relaciones') : _t('Campos');
     if (o.sections && s !== sec) { c.append(el('div', 'fsec', s)); sec = s; }
     c.append(fieldRow(m, f, o.ext || o.center));
   }
   const foot = el('div', 'cf'), total = m.fields.length;
   const hidden = fields.length - Math.min(fields.length, o.limit || 999);
-  if (hidden > 0) { const a = el('a', null, `+${hidden} campos más`); a.dataset.act = 1; a.onclick = () => { o.more && o.more(); }; foot.append(a); }
-  else foot.append(el('span', null, o.footer || `${total} campos` + (m.hasTable ? ` · ${fmtB(m.size || 0)}` : '')));
-  const d = el('a', null, 'detalle'); d.dataset.act = 1; d.onclick = () => select(name); foot.append(d);
+  if (hidden > 0) { const a = el('a', null, _t`+${hidden} campos más`); a.dataset.act = 1; a.onclick = () => { o.more && o.more(); }; foot.append(a); }
+  else foot.append(el('span', null, o.footer || _t`${total} campos` + (m.hasTable ? ` · ${fmtB(m.size || 0)}` : '')));
+  const d = el('a', null, _t('detalle')); d.dataset.act = 1; d.onclick = () => select(name); foot.append(d);
   c.append(foot);
   world.append(c);
   const card = { name, el: c, x: 0, y: 0, w: c.offsetWidth, h: c.offsetHeight };
@@ -446,7 +473,7 @@ function renderFocus(name) {
   const column = (names, fieldsOf, dir, which) => {
     const list = names.slice(0, lim[which]), made = [];
     for (const n of list) {
-      const card = cards.has(n) ? null : makeCard(n, { fields: fieldsOf(n), footer: `${M.get(n).fields.length} campos` });
+      const card = cards.has(n) ? null : makeCard(n, { fields: fieldsOf(n), footer: _t`${M.get(n).fields.length} campos` });
       if (card) made.push(card);
     }
     const total = made.reduce((s, c) => s + c.h + vgap, 0), maxH = Math.max(center.h, 760);
@@ -462,7 +489,7 @@ function renderFocus(name) {
     }
     if (names.length > list.length) {
       const mo = el('div', 'more'); mo.dataset.act = 1;
-      mo.append(btn(`+${names.length - list.length} modelos más`, () => { lim[which] += 30; renderFocus(name); }));
+      mo.append(btn(_t`+${names.length - list.length} modelos más`, () => { lim[which] += 30; renderFocus(name); }));
       mo.style.left = firstX + 'px'; mo.style.top = (bottom + 4) + 'px'; world.append(mo);
       cards.set('__more_' + which, { x: firstX, y: bottom, w: 250, h: 40, el: mo });
     }
@@ -478,7 +505,7 @@ function renderFocus(name) {
   for (const [tgt, list] of out) for (const f of list) edges.push({ from: name, to: tgt, fa: f.n, kind: relType(f), sa: 1, sb: -1 });
   for (const f of rels) if (f.r === name) edges.push({ from: name, to: name, fa: f.n, kind: relType(f) });
   drawEdges();
-  const sum = [`${incN.length} modelos le apuntan`, `apunta a ${outN.length}`];
+  const sum = [_t`${incN.length} modelos le apuntan`, _t`apunta a ${outN.length}`];
   $('#title').textContent = sum.join(' · ');
 }
 
@@ -493,7 +520,7 @@ function renderModule(mod) {
     let fs = m.fields.filter(showField);
     fs = isExt ? fs.filter(f => f.m === mod) : fs.filter(f => relType(f) && set.has(f.r) || f.f.includes('r') && !['id'].includes(f.n) || f.m === mod && !relType(f)).slice(0, 40);
     fs.sort((a, b) => (!!relType(b) - !!relType(a)));
-    makeCard(n, { ext: isExt, fields: fs, limit: 14, footer: isExt ? `amplía ${m.module}` : undefined, more: () => { select(n); } });
+    makeCard(n, { ext: isExt, fields: fs, limit: 14, footer: isExt ? _t`amplía ${m.module}` : undefined, more: () => { select(n); } });
   }
   for (const n of names) for (const f of M.get(n).fields) {
     if (!relType(f) || !set.has(f.r) || f.t === 'one2many' || !cards.get(n).el.querySelector(`.fr[data-f="${CSS.escape(f.n)}"]`)) continue;
@@ -501,7 +528,7 @@ function renderModule(mod) {
   }
   layoutForce(names);
   drawEdges();
-  $('#title').textContent = `${own.length} modelos propios · ${ext.length} ampliados (borde discontinuo)`;
+  $('#title').textContent = _t`${own.length} modelos propios · ${ext.length} ampliados (borde discontinuo)`;
 }
 // distribución por fuerzas: repulsión entre tarjetas, muelles en las relaciones, luego sin solapes
 function layoutForce(names) {
@@ -591,22 +618,22 @@ function renderList() {
   if (q) {
     const ms = D.models.filter(m => m.model.includes(q) || m.table.includes(q) || (m.label || '').toLowerCase().includes(q))
       .sort((a, b) => (b.model.startsWith(q) - a.model.startsWith(q)) || a.model.length - b.model.length).slice(0, 80);
-    L.append(sec('Modelos', ms.length));
+    L.append(sec(_t('Modelos'), ms.length));
     ms.forEach(m => L.append(modelRow(m)));
     const fs = [];
     for (const m of D.models) for (const f of m.fields) if (f.n.includes(q) || (f.l || '').toLowerCase().includes(q)) { fs.push([m, f]); if (fs.length > 120) break; }
-    L.append(sec('Campos', fs.length > 120 ? '120+' : fs.length));
+    L.append(sec(_t('Campos'), fs.length > 120 ? '120+' : fs.length));
     for (const [m, f] of fs.slice(0, 120)) {
       const r = el('div', 'row'); r.append(el('span', 'fi mono', ICON[f.t] || '·'));
       const n = el('span', 'n mono'); n.append(el('span', null, m.model + '.'), el('span', 'hl', f.n)); n.title = f.l; r.append(n);
       r.append(el('span', 'c', f.t)); r.onclick = () => { go(m.model); setTimeout(() => flashField(m.model, f.n), 500); }; L.append(r);
     }
-    if (!ms.length && !fs.length) L.append(el('div', 'sec', 'Nada coincide'));
+    if (!ms.length && !fs.length) L.append(el('div', 'sec', _t('Nada coincide')));
     return;
   }
   const mods = Object.keys(D.modules).filter(k => D.modules[k].count);
   const mine = mods.filter(isCustom).sort(), core = mods.filter(k => !isCustom(k)).sort();
-  for (const [title, list] of [['Tus módulos y de terceros', mine], ['Odoo', core]]) {
+  for (const [title, list] of [[_t('Tus módulos y de terceros'), mine], ['Odoo', core]]) {
     if (!list.length) continue;
     L.append(sec(title, list.length));
     for (const k of list) {
@@ -614,7 +641,7 @@ function renderList() {
       const open = openMods.has(k);
       const n = el('span', 'n', (open ? '▾ ' : '▸ ') + k); n.title = D.modules[k].label || ''; r.append(d, n);
       const dg = DIFF && DIFF.byModule.get(k);
-      if (dg) { const w = el('span', 'c warn', '⚠'); w.dataset.tip = `${dg.missing.length} por actualizar · ${dg.extra.length} sobran en la base`; r.append(w); }
+      if (dg) { const w = el('span', 'c warn', '⚠'); w.dataset.tip = _t`${dg.missing.length} por actualizar · ${dg.extra.length} sobran en la base`; r.append(w); }
       r.append(el('span', 'c', D.modules[k].count));
       r.onclick = () => { if (openMods.has(k)) openMods.delete(k); else openMods.add(k); goModule(k); };
       L.append(r);
@@ -651,26 +678,26 @@ function detailFill(name) {
   h.append(el('h2', null, m.model), el('div', 'lbl', m.label));
   const x = btn('✕', () => select(null)); x.id = 'dclose'; h.append(x);
   const ch = el('div', 'chips');
-  const mc = el('span', 'chip click', '🧩 ' + (m.module || '?')); mc.style.borderColor = modColor(m.module); mc.onclick = () => goModule(m.module); mc.dataset.tip = 'Ver el módulo';
+  const mc = el('span', 'chip click', '🧩 ' + (m.module || '?')); mc.style.borderColor = modColor(m.module); mc.onclick = () => goModule(m.module); mc.dataset.tip = _t('Ver el módulo');
   ch.append(mc);
   if (!m.abstract) ch.append(el('span', 'chip mono', '▦ ' + m.table));
-  if (m.hasTable) ch.append(el('span', 'chip', `${nf.format(m.rows || 0)} filas`), el('span', 'chip', fmtB(m.size || 0)));
-  if (m.transient) ch.append(el('span', 'chip', '🪄 asistente'));
-  if (m.abstract) ch.append(el('span', 'chip', 'abstracto (sin tabla)'));
-  if (m.manual) ch.append(el('span', 'chip', 'creado a mano (x_)'));
+  if (m.hasTable) ch.append(el('span', 'chip', _t`${nf.format(m.rows || 0)} filas`), el('span', 'chip', fmtB(m.size || 0)));
+  if (m.transient) ch.append(el('span', 'chip', _t('🪄 asistente')));
+  if (m.abstract) ch.append(el('span', 'chip', _t('abstracto (sin tabla)')));
+  if (m.manual) ch.append(el('span', 'chip', _t('creado a mano (x_)')));
   const dm = DIFF && DIFF.byModel.get(name);
-  if (dm) { const w = el('span', 'chip click warn', `⚠ ${dm.missing.length + dm.extra.length} diferencias con el código`); w.onclick = () => openDiff(); ch.append(w); }
+  if (dm) { const w = el('span', 'chip click warn', _t`⚠ ${dm.missing.length + dm.extra.length} diferencias con el código`); w.onclick = () => openDiff(); ch.append(w); }
   h.append(ch);
   if (m.info && m.info !== m.label && !/Main super-class|Odoo models are created/.test(m.info)) h.append(el('div', 'info', m.info));
   const acts = el('div', 'dacts');
-  if (!(view.kind === 'focus' && view.model === name)) acts.append(btn('🎯 Relaciones', () => go(name)));
-  if (!m.abstract && !m.transient) acts.append(btn('🌐 Abrir en Odoo', () => VS.postMessage({ cmd: 'browser', model: name }), 'Abrir la lista en Odoo'));
-  acts.append(btn('💬 Preguntar a Claude', () => VS.postMessage({ cmd: 'ask', text: askText(m) }), 'Copia un pedido con el contexto del modelo y abre el chat'));
-  acts.append(btn('📋', () => VS.postMessage({ cmd: 'copy', text: m.model }), 'Copiar el nombre del modelo'));
+  if (!(view.kind === 'focus' && view.model === name)) acts.append(btn(_t('🎯 Relaciones'), () => go(name)));
+  if (!m.abstract && !m.transient) acts.append(btn(_t('🌐 Abrir en Odoo'), () => VS.postMessage({ cmd: 'browser', model: name }), _t('Abrir la lista en Odoo')));
+  acts.append(btn(_t('💬 Preguntar a Claude'), () => VS.postMessage({ cmd: 'ask', text: askText(m) }), _t('Copia un pedido con el contexto del modelo y abre el chat')));
+  acts.append(btn('📋', () => VS.postMessage({ cmd: 'copy', text: m.model }), _t('Copiar el nombre del modelo')));
   h.append(acts);
   const tabs = el('div', 'tabs'), ents = CODE ? (CODE.models[name] || []) : null;
-  for (const [k, t, dis, tipT] of [['fields', `Campos ${m.fields.length}`], ['data', `Datos${m.hasTable ? ' ' + fmtN(m.rows || 0) : ''}`, !m.hasTable, m.hasTable ? 'Filas de la tabla (solo lectura)' : 'Este modelo no tiene tabla'],
-    ['code', `Código${ents ? ' ' + ents.length : ''}`, ents === null, CODE === null ? 'Analizando el código…' : 'Dónde se define y quién lo amplía']]) {
+  for (const [k, t, dis, tipT] of [['fields', _t`Campos ${m.fields.length}`], ['data', _t`Datos${m.hasTable ? ' ' + fmtN(m.rows || 0) : ''}`, !m.hasTable, m.hasTable ? _t('Filas de la tabla (solo lectura)') : _t('Este modelo no tiene tabla')],
+    ['code', _t`Código${ents ? ' ' + ents.length : ''}`, ents === null, CODE === null ? _t('Analizando el código…') : _t('Dónde se define y quién lo amplía')]]) {
     const tb = btn(t, () => { dtab = k; detailFill(name); }, tipT); tb.classList.toggle('on', dtab === k); tb.disabled = !!dis; tabs.append(tb);
   }
   h.append(tabs);
@@ -683,13 +710,13 @@ function fieldsTab(m, b) {
   const name = m.model, dm = DIFF && DIFF.byModel.get(name);
   if (dm && dm.missing.length) {
     const box = el('div', 'diffnote');
-    box.append(el('b', null, `⚠ ${dm.missing.length} campo(s) del código aún no están en la base`), el('div', 'sub', 'Hay que actualizar ' + [...new Set(dm.missing.map(x => x.module))].join(', ') + '.'));
+    box.append(el('b', null, _t`⚠ ${dm.missing.length} campo(s) del código aún no están en la base`), el('div', 'sub', _t('Hay que actualizar ') + [...new Set(dm.missing.map(x => x.module))].join(', ') + '.'));
     const row = el('div', 'dacts');
-    for (const x of dm.missing.slice(0, 12)) { const c = el('span', 'chip click mono ghostchip', x.field); c.onclick = () => openCode(x.file, x.line); c.dataset.tip = `${x.type} · ${x.module} · clic: ver en el código`; row.append(c); }
-    row.append(btn('🔄 Actualizar', () => update([...new Set(dm.missing.map(x => x.module))])));
+    for (const x of dm.missing.slice(0, 12)) { const c = el('span', 'chip click mono ghostchip', x.field); c.onclick = () => openCode(x.file, x.line); c.dataset.tip = _t`${x.type} · ${x.module} · clic: ver en el código`; row.append(c); }
+    row.append(btn(_t('🔄 Actualizar módulo'), () => update([...new Set(dm.missing.map(x => x.module))])));
     box.append(row); b.append(box);
   }
-  const fq = el('input'); fq.type = 'search'; fq.placeholder = 'Filtrar campos…'; b.append(fq);
+  const fq = el('input'); fq.type = 'search'; fq.placeholder = _t('Filtrar campos…'); b.append(fq);
   const tbl = el('table', 'fields'); b.append(tbl);
   const gone = new Set(dm ? dm.extra.map(x => x.field) : []);
   const fill = () => {
@@ -703,12 +730,12 @@ function fieldsTab(m, b) {
       if (loc) { const a = el('a', 'codelink', '‹›'); a.dataset.tip = `${loc.module}: ${relPath(loc.file)}:${loc.line}`; a.onclick = () => openCode(loc.file, loc.line); nm.append(a); }
       c1.append(nm);
       if (f.l) c1.append(el('div', 'fl', f.l));
-      const flags = [['r', 'obligatorio'], ['c', 'calculado'], ['o', 'solo lectura'], ['i', 'índice'], ['t', 'traducible'], ['x', 'manual']];
+      const flags = [['r', _t('obligatorio')], ['c', _t('calculado')], ['o', _t('solo lectura')], ['i', _t('índice')], ['t', _t('traducible')], ['x', 'manual']];
       const fl = el('div'); for (const [k, t] of flags) if (f.f.includes(k)) fl.append(el('span', 'flag ' + k, t));
-      if (!f.f.includes('s')) fl.append(el('span', 'flag', 'no se guarda'));
+      if (!f.f.includes('s')) fl.append(el('span', 'flag', _t('no se guarda')));
       if (f.rel) fl.append(el('span', 'flag', 'related ' + f.rel));
       if (f.m && f.m !== m.module) { const o = el('span', 'flag', '+ ' + f.m); o.style.color = modColor(f.m); fl.append(o); }
-      if (gone.has(f.n)) fl.append(el('span', 'flag r', 'ya no está en el código'));
+      if (gone.has(f.n)) fl.append(el('span', 'flag r', _t('ya no está en el código')));
       if (fl.childNodes.length) c1.append(fl);
       const c2 = el('td', 'ty');
       if (relType(f) && f.r) {
@@ -723,7 +750,7 @@ function fieldsTab(m, b) {
   fq.oninput = fill; fill();
   const inc = (IN.get(name) || []).filter(x => x.f.t === 'many2one');
   if (inc.length) {
-    const h3 = el('h3'); h3.append(el('span', null, `Le apuntan (${inc.length})`)); b.append(h3);
+    const h3 = el('h3'); h3.append(el('span', null, _t`Le apuntan (${inc.length})`)); b.append(h3);
     const box = el('div', 'inc');
     for (const { src, f } of inc.sort((a, b) => relOrder(a.src, b.src)).slice(0, 200)) {
       const c = el('span', 'chip click mono', `${src}.${f.n}`); c.style.borderColor = modColor(M.get(src).module); c.onclick = () => go(src); box.append(c);
@@ -738,16 +765,16 @@ function dataTab(m, b) {
   if (DS.model !== m.model) DS = { model: m.model, q: DS.pendingQ || '', offset: 0, order: '', cols: [], res: null };
   delete DS.pendingQ;
   const bar = el('div', 'dbar');
-  const q = el('input'); q.type = 'search'; q.placeholder = 'Buscar en los textos o por id… (Enter)'; q.value = DS.q;
+  const q = el('input'); q.type = 'search'; q.placeholder = _t('Buscar en los textos o por id… (Enter)'); q.value = DS.q;
   q.onkeydown = e => { if (e.key === 'Enter') { DS.q = q.value; DS.offset = 0; fetchRows(); } };
   q.onsearch = () => { if (!q.value && DS.q) { DS.q = ''; DS.offset = 0; fetchRows(); } };
   const pager = el('span', 'pager');
-  const prev = btn('◀', () => { DS.offset = Math.max(0, DS.offset - 50); fetchRows(); }, 'Anteriores'), next = btn('▶', () => { DS.offset += 50; fetchRows(); }, 'Siguientes');
-  const colsB = btn('Columnas ▾', () => pickCols(colsB), 'Elegir qué columnas ver');
-  bar.append(q, colsB, prev, pager, next, btn('🔄', () => fetchRows(), 'Volver a leer'));
+  const prev = btn('◀', () => { DS.offset = Math.max(0, DS.offset - 50); fetchRows(); }, _t('Anteriores')), next = btn('▶', () => { DS.offset += 50; fetchRows(); }, _t('Siguientes'));
+  const colsB = btn(_t('Columnas ▾'), () => pickCols(colsB), _t('Elegir qué columnas ver'));
+  bar.append(q, colsB, prev, pager, next, btn('🔄', () => fetchRows(), _t('Volver a leer')));
   b.append(bar);
   const wrap = el('div', 'dwrap'); wrap.id = 'dwrap'; b.append(wrap);
-  b.append(el('div', 'sub dnote', 'Solo lectura, directo de PostgreSQL. Las contraseñas y tokens se ocultan. Clic en una columna para ordenar; clic en un valor relacionado para ir a ese registro.'));
+  b.append(el('div', 'sub dnote', _t('Solo lectura, directo de PostgreSQL. Las contraseñas y tokens se ocultan. Clic en una columna para ordenar; clic en un valor relacionado para ir a ese registro.')));
   DS.ui = { pager, prev, next, wrap };
   if (DS.res && DS.res.model === m.model) renderRows(); else fetchRows();
 }
@@ -763,13 +790,13 @@ function renderRows() {
   wrap.classList.remove('busy'); wrap.replaceChildren();
   if (r.error) { wrap.append(el('div', 'errbox', r.message || r.error)); pager.textContent = ''; return; }
   DS.cols = r.cols.map(c => c[0]); DS.available = r.available;
-  pager.textContent = r.total ? `${nf.format(r.offset + 1)}–${nf.format(Math.min(r.offset + r.rows.length, r.total))} de ${nf.format(r.total)}` : (r.q ? 'Nada coincide' : 'Tabla vacía');
+  pager.textContent = r.total ? _t`${nf.format(r.offset + 1)}–${nf.format(Math.min(r.offset + r.rows.length, r.total))} de ${nf.format(r.total)}` : (r.q ? _t('Nada coincide') : _t('Tabla vacía'));
   prev.disabled = r.offset <= 0; next.disabled = r.offset + r.rows.length >= r.total;
-  if (!r.rows.length) { wrap.append(el('div', 'empty', r.q ? `Ningún registro coincide con "${r.q}".` : 'Esta tabla no tiene registros.')); return; }
+  if (!r.rows.length) { wrap.append(el('div', 'empty', r.q ? _t`Ningún registro coincide con "${r.q}".` : _t('Esta tabla no tiene registros.'))); return; }
   const t = el('table', 'dtable'), thead = el('tr');
   const [oc, od] = (r.order || 'id desc').split(' ');
   for (const [c, ty] of r.cols) {
-    const th = el('th', null, c); th.dataset.tip = `${ty} · clic para ordenar`;
+    const th = el('th', null, c); th.dataset.tip = _t`${ty} · clic para ordenar`;
     if (c === oc) th.append(el('span', 'ord', od === 'desc' ? ' ▼' : ' ▲'));
     if (['integer', 'float', 'monetary'].includes(ty)) th.className = 'num';
     th.onclick = () => { DS.order = c + (c === oc && od === 'asc' ? ' desc' : c === oc ? ' asc' : ty === 'char' ? ' asc' : ' desc'); DS.offset = 0; fetchRows(); };
@@ -782,7 +809,7 @@ function renderRows() {
       const [c, ty, rel] = r.cols[i], td = el('td');
       if (v === null || v === '' || v === false && ty !== 'boolean') td.append(el('span', 'nul', '—'));
       else if (ty === 'many2one' && Array.isArray(v)) {
-        const a = el('a', 'm2o', v[1] || `#${v[0]}`); a.dataset.tip = `${rel} #${v[0]} · clic para verlo`;
+        const a = el('a', 'm2o', v[1] || `#${v[0]}`); a.dataset.tip = _t`${rel} #${v[0]} · clic para verlo`;
         a.onclick = () => dataJump(rel, v[0]); td.append(a);
       } else if (ty === 'boolean') td.append(el('span', v ? 'yes' : 'nul', v ? '✓' : '✗'));
       else if (['integer', 'float', 'monetary'].includes(ty)) { td.className = 'num'; td.textContent = typeof v === 'number' ? nf.format(v) : v; }
@@ -804,7 +831,7 @@ function dataJump(model, id) {
 function pickCols(anchor) {
   const old = $('#colpick'); if (old) { old.remove(); return; }
   const box = el('div'); box.id = 'colpick';
-  const f = el('input'); f.type = 'search'; f.placeholder = 'Filtrar…'; box.append(f);
+  const f = el('input'); f.type = 'search'; f.placeholder = _t('Filtrar…'); box.append(f);
   const list = el('div', 'cl'); box.append(list);
   const sel = new Set(DS.cols);
   const fill = () => {
@@ -818,7 +845,7 @@ function pickCols(anchor) {
     }
   };
   f.oninput = fill; fill();
-  const ok = btn('Aplicar', () => { DS.cols = (DS.available || []).filter(c => sel.has(c)); box.remove(); fetchRows(); });
+  const ok = btn(_t('Aplicar'), () => { DS.cols = (DS.available || []).filter(c => sel.has(c)); box.remove(); fetchRows(); });
   box.append(ok);
   const r = anchor.getBoundingClientRect(); box.style.left = Math.max(8, r.left - 120) + 'px'; box.style.top = (r.bottom + 4) + 'px';
   document.body.append(box);
@@ -843,21 +870,21 @@ function locOf(model, field, seen = new Set()) {
 }
 function codeTab(m, b) {
   const ents = (CODE.models[m.model] || []).slice().sort((a, b) => (a.kind === 'define' ? -1 : 0) - (b.kind === 'define' ? -1 : 0));
-  if (!ents.length) { b.append(el('div', 'empty', CODE.scanned.includes(m.module) ? 'No encontré la clase de este modelo en el código.' : `El código del módulo ${m.module || '?'} no está en el addons_path.`)); return; }
+  if (!ents.length) { b.append(el('div', 'empty', CODE.scanned.includes(m.module) ? _t('No encontré la clase de este modelo en el código.') : _t`El código del módulo ${m.module || '?'} no está en el addons_path.`)); return; }
   for (const e of ents) {
     const c = el('div', 'ccard' + (e.kind === 'define' ? ' def' : '')); c.style.setProperty('--mc', modColor(e.module));
-    const hd = el('div', 'h'); hd.append(el('span', 'tag', e.kind === 'define' ? 'define' : 'amplía'), el('b', null, e.module), el('span', 'fl mono', 'class ' + e.cls));
+    const hd = el('div', 'h'); hd.append(el('span', 'tag', e.kind === 'define' ? 'define' : _t('amplía')), el('b', null, e.module), el('span', 'fl mono', 'class ' + e.cls));
     c.append(hd);
     const fp = el('a', 'file', `${relPath(e.file)}:${e.line}`); fp.onclick = () => openCode(e.file, e.line); c.append(fp);
-    const extra = [`${e.fields.length} campos`, `${e.methods} métodos`];
-    if (e.mixins && e.mixins.length) extra.push('hereda ' + e.mixins.join(', '));
-    if (e.inherits && e.inherits.length) extra.push('delega en ' + e.inherits.join(', '));
+    const extra = [_t`${e.fields.length} campos`, _t`${e.methods} métodos`];
+    if (e.mixins && e.mixins.length) extra.push(_t('hereda ') + e.mixins.join(', '));
+    if (e.inherits && e.inherits.length) extra.push(_t('delega en ') + e.inherits.join(', '));
     c.append(el('div', 'fl', extra.join(' · ')));
     if (e.fields.length) {
       const chips = el('div', 'chips');
       const have = new Set(m.fields.map(f => f.n));
       for (const [n, t, line] of e.fields) {
-        const x = el('span', 'chip click mono' + (have.has(n) ? '' : ' ghostchip'), n); x.dataset.tip = `${t}${have.has(n) ? '' : ' · falta en la base'} · línea ${line}`;
+        const x = el('span', 'chip click mono' + (have.has(n) ? '' : ' ghostchip'), n); x.dataset.tip = _t`${t}${have.has(n) ? '' : _t(' · falta en la base')} · línea ${line}`;
         x.onclick = () => openCode(e.file, line); chips.append(x);
       }
       c.append(chips);
@@ -884,7 +911,7 @@ function computeDiff() {
   };
   const missing = [], extra = [], scanned = new Set(CODE.scanned);
   for (const [model, ents] of Object.entries(CODE.models)) for (const e of ents) {
-    if (!M.has(model)) { if (e.kind === 'define') missing.push({ module: e.module, model, field: null, type: 'modelo', file: e.file, line: e.line }); continue; }
+    if (!M.has(model)) { if (e.kind === 'define') missing.push({ module: e.module, model, field: null, type: _t('modelo'), file: e.file, line: e.line }); continue; }
     const have = new Set(M.get(model).fields.map(f => f.n));
     for (const [n, t, line] of e.fields) if (!have.has(n) && !have.has(n.replace(/_$/, ''))) missing.push({ module: e.module, model, field: n, type: t, file: e.file, line });
   }
@@ -903,34 +930,34 @@ function computeDiff() {
   DIFF = { missing, extra, byModel, byModule };
   const n = missing.length + extra.length, b = $('#diffBtn');
   b.hidden = false; b.className = 'btn ' + (n ? 'warnbtn' : 'okbtn');
-  b.textContent = n ? `⚠ Código ≠ base · ${n}` : '✓ Código = base';
-  b.dataset.tip = n ? `${missing.length} cosas del código aún no están en la base (falta actualizar) · ${extra.length} siguen en la base pero ya no en el código`
-                    : `El código de los ${CODE.scanned.length} módulos instalados coincide con la base`;
+  b.textContent = n ? _t`⚠ Código ≠ base · ${n}` : _t('✓ Código = base');
+  b.dataset.tip = n ? _t`${missing.length} cosas del código aún no están en la base (falta actualizar) · ${extra.length} siguen en la base pero ya no en el código`
+                    : _t`El código de los ${CODE.scanned.length} módulos instalados coincide con la base`;
 }
 function openDiff() {
   if (!DIFF) return;
   selected = null; diffOpen = true;
   const h = $('#dhead'), b = $('#dbody'); h.replaceChildren(); b.replaceChildren(); h.style.borderTop = '3px solid var(--m2m)';
   $('#detail').classList.remove('wide');
-  h.append(el('h2', null, 'Código ↔ base'), el('div', 'lbl', `${CODE.scanned.length} módulos instalados comparados con la base ${D.db}`));
+  h.append(el('h2', null, _t('Código ↔ base')), el('div', 'lbl', _t`${CODE.scanned.length} módulos instalados comparados con la base ${D.db}`));
   const x = btn('✕', () => select(null)); x.id = 'dclose'; h.append(x);
   if (!DIFF.missing.length && !DIFF.extra.length) {
-    b.append(el('div', 'empty', '✓ Todo lo que define el código está en la base, y la base no tiene campos que ya no estén en el código.'));
+    b.append(el('div', 'empty', _t('✓ Todo lo que define el código está en la base, y la base no tiene campos que ya no estén en el código.')));
   } else {
     const mods = [...DIFF.byModule.keys()].sort((a, b) => (isCustom(b) - isCustom(a)) || a.localeCompare(b));
     const needU = mods.filter(k => DIFF.byModule.get(k).missing.length);
-    if (needU.length) { const a = el('div', 'dacts'); a.append(btn(`🔄 Actualizar ${needU.length > 1 ? 'los ' + needU.length + ' módulos' : needU[0]}`, () => update(needU), 'Reinicia Odoo con -u')); h.append(a); }
+    if (needU.length) { const a = el('div', 'dacts'); a.append(btn(_t`🔄 Actualizar ${needU.length > 1 ? _t('los ') + needU.length + _t(' módulos') : needU[0]}`, () => update(needU), _t('Reinicia Odoo con -u'))); h.append(a); }
     for (const k of mods) {
       const g = DIFF.byModule.get(k), box = el('div', 'dgroup'); box.style.setProperty('--mc', modColor(k));
       const hd = el('div', 'h'); hd.append(el('b', null, '🧩 ' + k));
-      if (g.missing.length) hd.append(btn('🔄 Actualizar', () => update([k]), `Reiniciar Odoo con -u ${k}`));
+      if (g.missing.length) hd.append(btn(_t('🔄 Actualizar módulo'), () => update([k]), _t`Reiniciar Odoo con -u ${k}`));
       box.append(hd);
       if (g.missing.length) {
-        box.append(el('div', 'dk', `Falta en la base (${g.missing.length}) — está en el código pero el módulo no se ha actualizado`));
+        box.append(el('div', 'dk', _t`Falta en la base (${g.missing.length}) — está en el código pero el módulo no se ha actualizado`));
         for (const it of g.missing) box.append(diffRow(it, true));
       }
       if (g.extra.length) {
-        box.append(el('div', 'dk gone', `Sobra en la base (${g.extra.length}) — ya no está en el código; se limpia al actualizar`));
+        box.append(el('div', 'dk gone', _t`Sobra en la base (${g.extra.length}) — ya no está en el código; se limpia al actualizar`));
         for (const it of g.extra) box.append(diffRow(it, false));
       }
       b.append(box);
@@ -940,15 +967,15 @@ function openDiff() {
 }
 function diffRow(it, missing) {
   const r = el('div', 'drow ' + (missing ? 'miss' : 'gone'));
-  const n = el('span', 'mono'); n.append(el('span', 'fl', it.model + (it.field ? '.' : '')), el('b', null, it.field || ' (modelo nuevo)')); r.append(n, el('span', 'fl', it.type));
+  const n = el('span', 'mono'); n.append(el('span', 'fl', it.model + (it.field ? '.' : '')), el('b', null, it.field || _t(' (modelo nuevo)'))); r.append(n, el('span', 'fl', it.type));
   if (missing) { const a = el('a', 'codelink', '‹›'); a.onclick = () => openCode(it.file, it.line); a.dataset.tip = `${relPath(it.file)}:${it.line}`; r.append(a); }
-  if (M.has(it.model)) { const a = el('a', 'codelink', '🎯'); a.onclick = () => go(it.model); a.dataset.tip = 'Ver el modelo'; r.append(a); }
+  if (M.has(it.model)) { const a = el('a', 'codelink', '🎯'); a.onclick = () => go(it.model); a.dataset.tip = _t('Ver el modelo'); r.append(a); }
   return r;
 }
 function update(modules) { VS.postMessage({ cmd: 'update', modules }); }
 function askText(m) {
   const rel = m.fields.filter(f => relType(f)).slice(0, 40).map(f => `${f.n} (${f.t} → ${f.r})`).join(', ');
-  return `En la base de Odoo "${D.db}", el modelo ${m.model} ("${m.label}", tabla ${m.table}, módulo ${m.module}, ${m.rows || 0} filas) tiene ${m.fields.length} campos. Relaciones: ${rel}.\n\n`;
+  return _t`En la base de Odoo "${D.db}", el modelo ${m.model} ("${m.label}", tabla ${m.table}, módulo ${m.module}, ${m.rows || 0} filas) tiene ${m.fields.length} campos. Relaciones: ${rel}.\n\n`;
 }
 
 // ---------- tooltips ----------
@@ -958,14 +985,14 @@ document.addEventListener('mouseover', e => {
   if (!t) { tip.style.display = 'none'; return; }
   tip.replaceChildren();
   if (t.dataset.tipF) {
-    const [mn, fn] = t.dataset.tipF.split('|'), f = M.get(mn).fields.find(x => x.n === fn) || { n: fn, t: '', f: '', l: 'Está en el código pero falta en la base: actualiza el módulo' };
+    const [mn, fn] = t.dataset.tipF.split('|'), f = M.get(mn).fields.find(x => x.n === fn) || { n: fn, t: '', f: '', l: _t('Está en el código pero falta en la base: actualiza el módulo') };
     tip.append(el('b', null, f.n), el('div', 'tl', f.l || ''));
-    const loc = locOf(mn, fn); if (loc) tip.append(el('div', 'tl', `doble clic: ${relPath(loc.file)}:${loc.line}`));
-    tip.append(el('div', null, f.t + (f.r ? ' → ' + f.r : '') + (f.f.includes('r') ? ' · obligatorio' : '') + (f.f.includes('c') ? ' · calculado' : '') + (f.m ? ' · ' + f.m : '')));
+    const loc = locOf(mn, fn); if (loc) tip.append(el('div', 'tl', _t`doble clic: ${relPath(loc.file)}:${loc.line}`));
+    tip.append(el('div', null, f.t + (f.r ? ' → ' + f.r : '') + (f.f.includes('r') ? _t(' · obligatorio') : '') + (f.f.includes('c') ? _t(' · calculado') : '') + (f.m ? ' · ' + f.m : '')));
   } else if (t.dataset.tipM) {
     const m = M.get(t.dataset.tipM);
     tip.append(el('b', null, m.model), el('div', 'tl', m.label));
-    tip.append(el('div', null, `${m.fields.length} campos` + (m.hasTable ? ` · ${nf.format(m.rows || 0)} filas · ${fmtB(m.size || 0)}` : '') + ' · clic para centrar, arrastra para mover'));
+    tip.append(el('div', null, _t`${m.fields.length} campos` + (m.hasTable ? _t` · ${nf.format(m.rows || 0)} filas · ${fmtB(m.size || 0)}` : '') + _t(' · clic para centrar, arrastra para mover')));
   } else tip.append(el('div', null, t.dataset.tip));
   tip.style.display = 'block';
 });
@@ -983,7 +1010,7 @@ $('#refresh').onclick = () => { loading(); VS.postMessage({ cmd: 'refresh' }); }
 function saveState() { VS.setState({ ...(VS.getState() || {}), view, opt }); }
 function state(html) { const s = $('#state'); s.replaceChildren(); if (html) { s.append(html); s.classList.add('on'); } else s.classList.remove('on'); }
 function loading(db) {
-  const b = el('div', 'stbox'); b.append(el('div', 'spin'), el('div', null, `Leyendo la base ${db || (D && D.db) || ''}…`), el('div', 'msg', 'Modelos, campos y relaciones desde PostgreSQL (solo lectura).'));
+  const b = el('div', 'stbox'); b.append(el('div', 'spin'), el('div', null, _t`Leyendo la base ${db || (D && D.db) || ''}…`), el('div', 'msg', _t('Modelos, campos y relaciones desde PostgreSQL (solo lectura).')));
   state(b);
 }
 document.addEventListener('keydown', e => {
@@ -997,16 +1024,16 @@ window.addEventListener('resize', () => fit(false));
 window.addEventListener('message', ({ data: msg }) => {
   if (msg.type === 'loading') { $('#dbname').textContent = msg.db; loading(msg.db); }
   if (msg.type === 'error') {
-    const b = el('div', 'stbox'); b.append(el('div', 'big', '🔌'), el('div', null, msg.title || 'No pude leer la base'), el('div', 'msg', msg.text));
-    b.append(btn('🔄 Reintentar', () => { loading(); VS.postMessage({ cmd: 'refresh' }); })); state(b);
+    const b = el('div', 'stbox'); b.append(el('div', 'big', '🔌'), el('div', null, msg.title || _t('No pude leer la base')), el('div', 'msg', msg.text));
+    b.append(btn(_t('🔄 Reintentar'), () => { loading(); VS.postMessage({ cmd: 'refresh' }); })); state(b);
   }
   if (msg.type === 'data') {
     url = msg.url || ''; prep(msg.data); state(null); CODE = null; DIFF = null; DS = { model: null };
-    { const b = $('#diffBtn'); b.hidden = false; b.disabled = false; b.className = 'btn'; b.textContent = '⏳ Analizando código…'; b.dataset.tip = 'Leyendo los módulos instalados del addons_path'; }
+    { const b = $('#diffBtn'); b.hidden = false; b.disabled = false; b.className = 'btn'; b.textContent = _t('⏳ Analizando código…'); b.dataset.tip = _t('Leyendo los módulos instalados del addons_path'); }
     $('#dbname').textContent = D.db;
     const st = $('#stats'); st.replaceChildren();
     const fields = D.models.reduce((s, m) => s + m.fields.length, 0);
-    for (const [n, t] of [[D.models.length, 'modelos'], [fields, 'campos'], [D.tables, 'tablas'], [null, fmtB(D.size)]]) {
+    for (const [n, t] of [[D.models.length, _t('modelos')], [fields, _t('campos')], [D.tables, _t('tablas')], [null, fmtB(D.size)]]) {
       if (st.childNodes.length) st.append(' · ');
       if (n != null) { st.append(el('b', null, nf.format(n)), ' ' + t); } else st.append(el('b', null, t));
     }
@@ -1022,7 +1049,7 @@ window.addEventListener('message', ({ data: msg }) => {
   if (msg.type === 'focus' && D && M.has(msg.model)) go(msg.model);
   if (msg.type === 'rows' && msg.req === DS.req) { DS.res = msg; if (DS.ui && dtab === 'data' && selected === DS.model) renderRows(); }
   if (msg.type === 'code') {
-    if (msg.error) { const b = $('#diffBtn'); b.hidden = false; b.className = 'btn'; b.textContent = '⚠ sin código'; b.dataset.tip = msg.error; b.disabled = true; return; }
+    if (msg.error) { const b = $('#diffBtn'); b.hidden = false; b.className = 'btn'; b.textContent = _t('⚠ sin código'); b.dataset.tip = msg.error; b.disabled = true; return; }
     CODE = msg; computeDiff();
     renderList(); if (view.kind === 'focus') { renderFocus(view.model); drawEdges(); }
     if (selected && !diffOpen) detailFill(selected);

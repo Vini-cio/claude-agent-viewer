@@ -1,4 +1,5 @@
 'use strict';
+const { t: _t } = require('./i18n');
 // Herramientas de Odoo de Agent Viewer. Solo se activan si el workspace tiene módulos de Odoo.
 // Este archivo las conecta entre sí y con el visor animado:
 //   - avisos del revisor en el panel Problems (al abrir/guardar y cuando Claude edita un archivo)
@@ -30,7 +31,7 @@ async function activate(ctx, viewer) {
     vscode.commands.registerCommand('odooKit.installClaudePlugin', installClaudePlugin),
     vscode.commands.registerCommand('odooKit.connect', connect),
     vscode.commands.registerCommand('odooKit.checkModule', checkModule),
-    vscode.commands.registerCommand('odooKit.databases', () => isOdoo ? viewerApi.showDatabases() : vscode.window.showWarningMessage('Odoo: este workspace no tiene módulos de Odoo.')),
+    vscode.commands.registerCommand('odooKit.databases', () => isOdoo ? viewerApi.showDatabases() : vscode.window.showWarningMessage(_t('Odoo: este workspace no tiene módulos de Odoo.'))),
   );
   // si se recarga la ventana con el mapa abierto, VS Code lo devuelve aquí para redibujarlo
   let restoreMap = null;
@@ -72,9 +73,9 @@ async function activate(ctx, viewer) {
 function runChecker(file) {
   return new Promise(resolve => {
     const python = U.cfg().get('pythonPath') || 'python3';
-    cp.execFile(python, [checker, '--json', file], { timeout: 60000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+    cp.execFile(python, [checker, '--json', file], { timeout: 60000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ODOO_KIT_LANG: require('./i18n').current() } }, (err, stdout) => {
       if (err && !stdout) {
-        if (err.code === 'ENOENT') vscode.window.showWarningMessage(`Odoo: no encontré "${python}". Configura odooKit.pythonPath.`);
+        if (err.code === 'ENOENT') vscode.window.showWarningMessage(_t`Odoo: no encontré "${python}". Configura odooKit.pythonPath.`);
         return resolve([]);
       }
       try { resolve(JSON.parse(stdout || '[]')); } catch (_) { resolve([]); }
@@ -114,13 +115,13 @@ function moduleFiles(root) {
 }
 
 async function checkModule(uri) {
-  if (!checker) return vscode.window.showWarningMessage('Odoo: este workspace no tiene módulos de Odoo.');
+  if (!checker) return vscode.window.showWarningMessage(_t('Odoo: este workspace no tiene módulos de Odoo.'));
   let root = (uri && uri.fsPath && U.moduleRoot(uri.fsPath)) || (vscode.window.activeTextEditor && U.moduleRoot(vscode.window.activeTextEditor.document.fileName));
-  if (!root) { const picked = await U.pickModules('Revisar módulo de Odoo', false); root = picked && picked[0].path; }
+  if (!root) { const picked = await U.pickModules(_t('Revisar módulo de Odoo'), false); root = picked && picked[0].path; }
   if (!root) return;
   const files = moduleFiles(root);
   let total = 0, withProblems = 0;
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Odoo: revisando ${path.basename(root)}`, cancellable: true },
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: _t`Odoo: revisando ${path.basename(root)}`, cancellable: true },
     async (progress, token) => {
       for (let i = 0; i < files.length && !token.isCancellationRequested; i++) {
         progress.report({ message: path.relative(root, files[i]), increment: 100 / files.length });
@@ -130,11 +131,11 @@ async function checkModule(uri) {
         total += problems.length; if (problems.length) withProblems++;
       }
     });
-  hub.viewer({ type: 'odooNote', icon: total ? '🟠' : '🟢', text: `Revisión de ${path.basename(root)}: ${total} aviso(s) en ${files.length} archivos` });
+  hub.viewer({ type: 'odooNote', icon: total ? '🟠' : '🟢', text: _t`Revisión de ${path.basename(root)}: ${total} aviso(s) en ${files.length} archivos` });
   if (total) {
     vscode.commands.executeCommand('workbench.actions.view.problems');
-    vscode.window.showWarningMessage(`Odoo: ${total} aviso(s) en ${withProblems} de ${files.length} archivos de ${path.basename(root)}.`);
-  } else vscode.window.showInformationMessage(`Odoo: ${path.basename(root)} sin avisos (${files.length} archivos revisados).`);
+    vscode.window.showWarningMessage(_t`Odoo: ${total} aviso(s) en ${withProblems} de ${files.length} archivos de ${path.basename(root)}.`);
+  } else vscode.window.showInformationMessage(_t`Odoo: ${path.basename(root)} sin avisos (${files.length} archivos revisados).`);
 }
 
 // ---------- Integración con el visor: lo que Claude edita en módulos de Odoo ----------
@@ -150,7 +151,7 @@ function onEvents(events) {
         if (!root) continue;
         const category = U.categoryOf(file, root), cat = U.CATEGORIES[category];
         tracked.set(b.id, file);
-        hub.viewer({ type: 'odooTouch', id: b.id, file, module: path.basename(root), category, icon: cat.icon, label: cat.label, update: cat.update });
+        hub.viewer({ type: 'odooTouch', id: b.id, file, module: path.basename(root), category, icon: cat.icon, label: _t(cat.label), update: cat.update });
       }
     }
     if (ev.type === 'user') {
@@ -173,7 +174,7 @@ function onEvents(events) {
 // Mensajes que manda el visor (botones dentro de la escena)
 function onViewerMessage(m) {
   if (m.cmd === 'odooRun' && ['update', 'install', 'test'].includes(m.action)) vscode.commands.executeCommand('odooKit.' + m.action, m.modules);
-  if (m.cmd === 'odooSend') U.sendToClaude(m.text, m.what || 'el pedido');
+  if (m.cmd === 'odooSend') U.sendToClaude(m.text, m.what || _t('el pedido'));
   if (m.cmd === 'odooMap' && map) map.open(m.model);
   if (m.cmd === 'odooCommand' && /^odooKit\.\w+$/.test(m.command)) vscode.commands.executeCommand(m.command);
   if (m.cmd === 'odooDbList' && dbs) dbs.refresh();
@@ -185,13 +186,20 @@ function onViewerMessage(m) {
 
 // 👁 Ver base: elige una de las del servidor (o la conectada / la del .conf si el servidor no deja listarlas)
 async function viewDatabase(name) {
-  if (!isOdoo || !schema) return vscode.window.showWarningMessage('Odoo: este workspace no tiene módulos de Odoo.');
+  if (!isOdoo || !schema) return vscode.window.showWarningMessage(_t('Odoo: este workspace no tiene módulos de Odoo.'));
   if (typeof name === 'string' && name) return schema.open(name);
   const info = dbs ? await dbs.list() : { dbs: [] };
   const names = [...new Set([...(info.dbs || []), info.connected, info.confDb, info.test].filter(Boolean))];
-  const pick = names.length === 1 ? names[0] : await vscode.window.showQuickPick(names.length ? names : [], { title: 'Ver la base de datos', placeHolder: names.length ? 'Elige la base' : 'No encontré bases: escribe el nombre' })
-    || (!names.length && await vscode.window.showInputBox({ title: 'Ver la base de datos', prompt: 'Nombre de la base' }));
+  const pick = names.length === 1 ? names[0] : await vscode.window.showQuickPick(names.length ? names : [], { title: _t('Ver la base de datos'), placeHolder: names.length ? _t('Elige la base') : _t('No encontré bases: escribe el nombre') })
+    || (!names.length && await vscode.window.showInputBox({ title: _t('Ver la base de datos'), prompt: _t('Nombre de la base') }));
   if (pick) schema.open(pick);
+}
+
+// el usuario cambió el idioma: se vuelven a dibujar el mapa y las bases abiertas
+function languageChanged() {
+  if (map && map.render) map.render();
+  if (schema && schema.render) schema.render();
+  if (server) server.publish();
 }
 
 function viewerReady() { if (isOdoo) hub.viewer({ type: 'odooMode', on: true }); if (server) server.publish(); }
@@ -205,12 +213,12 @@ async function connect(presetDb) {
   const file = path.join(os.homedir(), '.config', 'odoo-kit', 'connections.json');
   let all = {}; try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { /* primera vez */ }
   const prev = all[ws] || {};
-  const ask = (title, value, extra = {}) => vscode.window.showInputBox({ title: `Conectar Claude con Odoo · ${title}`, value, ignoreFocusOut: true, ...extra });
-  const url = await ask('URL del servidor', prev.url || require('./odoo-db').serverUrl()); if (!url) return;
-  const db = presetDb || await ask('Base de datos (de PRUEBAS)', prev.db || context.workspaceState.get('odooKit.db') || (conf && conf.dbName) || ''); if (!db) return;
-  const login = await ask('Usuario', prev.login || 'admin'); if (!login) return;
-  const password = await ask('Contraseña o API key', prev.password || '', {
-    password: true, prompt: 'Mejor una API key de un usuario de pruebas. Se guarda solo en tu equipo (~/.config/odoo-kit/connections.json, permisos 600) y Claude solo podrá LEER.',
+  const ask = (title, value, extra = {}) => vscode.window.showInputBox({ title: _t`Conectar Claude con Odoo · ${title}`, value, ignoreFocusOut: true, ...extra });
+  const url = await ask(_t('URL del servidor'), prev.url || require('./odoo-db').serverUrl()); if (!url) return;
+  const db = presetDb || await ask(_t('Base de datos (de PRUEBAS)'), prev.db || context.workspaceState.get('odooKit.db') || (conf && conf.dbName) || ''); if (!db) return;
+  const login = await ask(_t('Usuario'), prev.login || 'admin'); if (!login) return;
+  const password = await ask(_t('Contraseña o API key'), prev.password || '', {
+    password: true, prompt: _t('Mejor una API key de un usuario de pruebas. Se guarda solo en tu equipo (~/.config/odoo-kit/connections.json, permisos 600) y Claude solo podrá LEER.'),
   });
   if (password === undefined) return;
   const logfile = conf && conf.logfile ? path.resolve(path.dirname(conf.file), conf.logfile) : '';
@@ -220,13 +228,13 @@ async function connect(presetDb) {
   fs.chmodSync(file, 0o600);
   const mcp = U.scriptPath(context, 'odoo_mcp.py');
   cp.execFile('python3', [mcp, '--check'], { env: { ...process.env, CLAUDE_PROJECT_DIR: ws }, timeout: 30000 }, (err, stdout) => {
-    let r = {}; try { r = JSON.parse(stdout); } catch (_) { r = { ok: false, error: (err && err.message) || 'sin respuesta' }; }
+    let r = {}; try { r = JSON.parse(stdout); } catch (_) { r = { ok: false, error: (err && err.message) || _t('sin respuesta') }; }
     if (r.ok) {
-      hub.viewer({ type: 'odooNote', icon: '🔌', text: `Claude conectado a Odoo ${r.server_version} (${db}): ${r.models} modelos` });
+      hub.viewer({ type: 'odooNote', icon: '🔌', text: _t`Claude conectado a Odoo ${r.server_version} (${db}): ${r.models} modelos` });
       if (dbs) dbs.refresh();
-      vscode.window.showInformationMessage(`Conectado a Odoo ${r.server_version} (${db}, ${r.models} modelos). Claude tendrá las herramientas odoo_* en su próxima sesión, si tiene el plugin odoo-kit.`, 'Instalar/actualizar plugin')
+      vscode.window.showInformationMessage(_t`Conectado a Odoo ${r.server_version} (${db}, ${r.models} modelos). Claude tendrá las herramientas odoo_* en su próxima sesión, si tiene el plugin odoo-kit.`, _t('Instalar/actualizar plugin'))
         .then(c => c && installClaudePlugin());
-    } else vscode.window.showErrorMessage(`No pude conectar con Odoo: ${r.error}. ¿Está corriendo el servidor en ${url}?`);
+    } else vscode.window.showErrorMessage(_t`No pude conectar con Odoo: ${r.error}. ¿Está corriendo el servidor en ${url}?`);
   });
 }
 
@@ -246,12 +254,12 @@ function claudeBinary() {
 
 async function installClaudePlugin() {
   const bin = claudeBinary();
-  if (!bin) return vscode.window.showErrorMessage('Odoo: no encontré Claude Code. Instala la extensión de Claude Code o el CLI `claude`.');
+  if (!bin) return vscode.window.showErrorMessage(_t('Odoo: no encontré Claude Code. Instala la extensión de Claude Code o el CLI `claude`.'));
   const q = s => `"${s}"`;
-  const term = vscode.window.createTerminal({ name: 'Odoo: plugin de Claude' });
+  const term = vscode.window.createTerminal({ name: _t('Odoo: plugin de Claude') });
   term.show();
   term.sendText(`${q(bin)} plugin marketplace add ${MARKETPLACE} ; ${q(bin)} plugin install ${PLUGIN} ; ${q(bin)} plugin marketplace update odoo-claude-tools`);
-  vscode.window.showInformationMessage('Odoo: instalando el plugin en Claude Code. Cuando termine, abre una sesión nueva de Claude.');
+  vscode.window.showInformationMessage(_t('Odoo: instalando el plugin en Claude Code. Cuando termine, abre una sesión nueva de Claude.'));
 }
 
-module.exports = { activate, onEvents, onViewerMessage, viewerReady, claudeBinary };
+module.exports = { activate, onEvents, onViewerMessage, viewerReady, claudeBinary, languageChanged };
